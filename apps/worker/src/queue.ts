@@ -10,6 +10,7 @@ interface StreamJob {
   keys?: string[];
   streamKey: string;
   broadcastId?: string;
+  startsAt?: Date;
   endsAt?: Date | null;
 }
 interface RunningJob {
@@ -24,12 +25,13 @@ export function hasStreamJob(id: string) {
 }
 export function addStreamJob(job: StreamJob): boolean {
   if (
-    running.has(job.id) ||
-    [...running.values()].some((v) => v.job.userId === job.userId)
+    !job.broadcastId &&
+    (running.has(job.id) ||
+      [...running.values()].some((v) => v.job.userId === job.userId))
   )
     return false;
   const entry = { job, abort: new AbortController() } as RunningJob;
-  running.set(job.id, entry);
+  if (!job.broadcastId) running.set(job.id, entry);
   entry.done = run(entry);
   return true;
 }
@@ -53,6 +55,34 @@ async function run(entry: RunningJob) {
     clearTimeout(timeout);
     timeout = undefined;
     if (abort.signal.aborted) return;
+    if (job.startsAt && job.broadcastId) {
+      // Reserve the last second for the database round trip. No ingest before the deadline.
+      const at = +job.startsAt;
+      async function waitUntil(target: number) {
+        while (Date.now() < target)
+          await new Promise((resolve) =>
+            setTimeout(resolve, target - Date.now()),
+          );
+      }
+      await waitUntil(at - 1000);
+      const claim = await db.broadcast.updateMany({
+        where: { id: job.broadcastId, status: "preparing" },
+        data: { status: "starting" },
+      });
+      if (!claim.count) return;
+      await waitUntil(at);
+      const previous = [...running.values()].find(
+        (v) => v.job.userId === job.userId,
+      );
+      if (previous?.job.endsAt && +previous.job.endsAt <= at)
+        await stopStreamJob(previous.job.id);
+      if (
+        [...running.values()].some((v) => v.job.userId === job.userId) ||
+        Date.now() - at > 60000
+      )
+        throw Error("Start unavailable");
+      running.set(job.id, entry);
+    }
     if (job.endsAt) {
       const stopAt = +job.endsAt;
       if (stopAt <= Date.now()) throw Error("End time passed");
@@ -105,7 +135,7 @@ async function run(entry: RunningJob) {
       });
   } catch {
     if (entry.child && !entry.child.killed) entry.child.kill("SIGKILL");
-    if (!abort.signal.aborted)
+    if (entry.child && !abort.signal.aborted)
       await db.video
         .updateMany({
           where: { id: job.id, userId: job.userId },
@@ -126,12 +156,12 @@ async function run(entry: RunningJob) {
     );
     if (job.broadcastId)
       await db.broadcast
-        .update({
-          where: { id: job.broadcastId },
+        .updateMany({
+          where: { id: job.broadcastId, status: { not: "cancelled" } },
           data: { status: abort.signal.aborted ? "stopped" : "failed" },
         })
         .catch(() => console.error("Schedule status update failed"));
-    running.delete(job.id);
+    if (running.get(job.id) === entry) running.delete(job.id);
   }
 }
 export async function stopStreamJob(id: string) {

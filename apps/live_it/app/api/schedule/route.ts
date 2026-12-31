@@ -57,7 +57,9 @@ export async function GET() {
   const bookings = await db.broadcast.findMany({
     where: {
       userId,
-      status: { in: ["scheduled", "starting", "streaming", "failed"] },
+      status: {
+        in: ["scheduled", "preparing", "starting", "streaming", "failed"],
+      },
     },
     orderBy: { startsAt: "asc" },
     select: fields,
@@ -175,7 +177,7 @@ export async function POST(req: Request) {
         const conflict = await tx.broadcast.findFirst({
           where: {
             userId,
-            status: { in: ["scheduled", "starting", "streaming"] },
+            status: { in: ["scheduled", "preparing", "starting", "streaming"] },
             startsAt: { lt: endsAt },
             OR: [{ endsAt: null }, { endsAt: { gt: startsAt } }],
           },
@@ -236,7 +238,7 @@ export async function DELETE(req: Request) {
         ? { seriesId: id }
         : { id }),
       userId,
-      status: "scheduled",
+      status: { in: ["scheduled", "preparing"] },
     },
     data: { status: "cancelled" },
   });

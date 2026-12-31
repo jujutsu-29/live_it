@@ -3,7 +3,7 @@ import { addStreamJob } from "./queue.js";
 
 export async function dispatchDue(now = new Date()) {
   const due = await db.broadcast.findMany({
-    where: { status: "scheduled", startsAt: { lte: now } },
+    where: { status: "scheduled", startsAt: { lte: new Date(+now + 60000) } },
     orderBy: { startsAt: "asc" },
     take: 50,
   });
@@ -12,7 +12,7 @@ export async function dispatchDue(now = new Date()) {
     // Cancellation and competing workers use the same conditional transition.
     const claim = await db.broadcast.updateMany({
       where: { id, status: "scheduled" },
-      data: { status: "starting" },
+      data: { status: "preparing" },
     });
     if (!claim.count) continue;
     try {
@@ -22,7 +22,7 @@ export async function dispatchDue(now = new Date()) {
         where: {
           id: videoId,
           userId,
-          status: { notIn: ["deleted", "streaming"] },
+          status: { not: "deleted" },
           user: {
             accounts: {
               some: { provider: "youtube-live", providerAccountId: channelId },
@@ -55,13 +55,17 @@ export async function dispatchDue(now = new Date()) {
           s3Key: video.s3Key,
           streamKey,
           broadcastId: id,
+          startsAt: booking.startsAt,
           keys,
           endsAt: booking.endsAt,
         })
       )
         throw Error("Cannot start");
     } catch {
-      await db.broadcast.update({ where: { id }, data: { status: "failed" } });
+      await db.broadcast.updateMany({
+        where: { id, status: "preparing" },
+        data: { status: "failed" },
+      });
     }
   }
 }
@@ -72,6 +76,6 @@ export async function pollSchedule() {
   } catch {
     console.error("Schedule polling failed");
   } finally {
-    setTimeout(pollSchedule, 5000);
+    setTimeout(pollSchedule, 1000);
   }
 }

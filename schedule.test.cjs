@@ -62,7 +62,9 @@ function setup() {
         ),
       updateMany: ({ where, data }) => {
         const match = rows.filter((r) =>
-          Object.entries(where).every(([k, v]) => r[k] === v),
+          Object.entries(where).every(([k, v]) =>
+            v?.in ? v.in.includes(r[k]) : r[k] === v,
+          ),
         );
         match.forEach((r) => Object.assign(r, data));
         return { count: match.length };
@@ -110,9 +112,12 @@ test("concurrent retries share a booking and competing workers dispatch once", a
     ).status,
     201,
   );
-  await dispatchDue(new Date(time - 1));
+  await dispatchDue(new Date(time - 60001));
   assert.equal(jobs.length, 0);
-  await Promise.all([dispatchDue(new Date(time)), dispatchDue(new Date(time))]);
+  await Promise.all([
+    dispatchDue(new Date(time - 60000)),
+    dispatchDue(new Date(time - 60000)),
+  ]);
   assert.equal(jobs.length, 1);
   assert.equal(jobs[0].broadcastId, rows[0].id);
 });
@@ -177,4 +182,51 @@ test("ordered playlist snapshot validates every source", async () => {
   await book({ tracks: ["video", "video"] });
   await dispatchDue(new Date(time));
   assert.deepEqual(jobs[0].keys, ["uploads/u/sg-video", "uploads/u/sg-video"]);
+});
+test("preloads early and gates encoder start and stop on absolute deadlines", async () => {
+  const { EventEmitter } = require("node:events");
+  const start = Date.now() + 150,
+    end = start + 150;
+  let loaded, started, stopped;
+  const events = [];
+  const queue = load("apps/worker/src/queue.ts", {
+    "node:path": require("node:path"),
+    "node:fs/promises": { rm: async () => {} },
+    "@liveit/db": {
+      db: {
+        video: { updateMany: async () => {} },
+        broadcast: {
+          updateMany: async () => ({ count: 1 }),
+          update: async () => {},
+        },
+      },
+    },
+    "./stream.js": {
+      downloadVideo: async () => {
+        loaded = Date.now();
+        return "local.mp4";
+      },
+      startStreaming: () => {
+        started = Date.now();
+        const child = new EventEmitter();
+        child.kill = () => {
+          stopped = Date.now();
+          child.emit("close");
+        };
+        queueMicrotask(() => child.emit("spawn"));
+        return child;
+      },
+    },
+  });
+  queue.addStreamJob({
+    id: "a",
+    userId: "u",
+    broadcastId: "b",
+    startsAt: new Date(start),
+    endsAt: new Date(end),
+  });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.ok(
+    loaded < start && started >= start && started < end && stopped >= end,
+  );
 });

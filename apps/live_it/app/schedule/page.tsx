@@ -136,7 +136,7 @@ function Schedule() {
           <p className="text-xs text-muted-foreground">
             Booking {latest.id} {latest.repeatRule}
           </p>
-          {latest.status === "scheduled" && (
+          {["scheduled", "preparing"].includes(latest.status) && (
             <Button
               variant="outline"
               disabled={busy}
@@ -145,15 +145,16 @@ function Schedule() {
               Cancel booking
             </Button>
           )}
-          {latest.seriesId && latest.status === "scheduled" && (
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => submit(undefined, latest.seriesId!, true)}
-            >
-              Cancel remaining series
-            </Button>
-          )}
+          {latest.seriesId &&
+            ["scheduled", "preparing"].includes(latest.status) && (
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => submit(undefined, latest.seriesId!, true)}
+              >
+                Cancel remaining series
+              </Button>
+            )}
           {latest.status === "failed" && (
             <p>
               Check your channel and video, stop any other stream and choose a

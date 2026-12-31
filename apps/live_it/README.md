@@ -1,6 +1,6 @@
-# StreamLive - Live-to-YouTube Booking Service
+# PermaRelay — 24/7 Cloud Live Streaming for YouTube
 
-A production-ready Next.js web application for booking and managing live streaming sessions to YouTube.
+The Next.js web application for **PermaRelay** (`https://permarelay.co.in`), enabling creators to upload pre-recorded videos and run continuous 24/7 YouTube Live broadcasts from the cloud.
 
 ## Features
 
@@ -53,7 +53,7 @@ NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL=http://localhost:3000/callback
 1. Clone the repository:
 \`\`\`bash
 git clone <repository-url>
-cd streamlive-booking
+cd live_it
 \`\`\`
 
 2. Install dependencies:

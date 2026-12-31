@@ -413,7 +413,7 @@ export default function DashboardPage() {
           <Card className="border-border bg-card">
             <CardHeader>
               <CardTitle className="text-base">Quick Actions</CardTitle>
-              <CardDescription>Jump directly to your LiveIt broadcast workflows.</CardDescription>
+              <CardDescription>Jump directly to your PermaRelay broadcast workflows.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-wrap gap-3">
               <Button asChild size="sm">

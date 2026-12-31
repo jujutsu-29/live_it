@@ -3,6 +3,8 @@ import { db } from "@liveit/db"
 import { auth } from "@/lib/auth"
 import { YOUTUBE_OAUTH_PROVIDER } from "@/lib/youtube"
 
+export const dynamic = "force-dynamic"
+
 export async function POST() {
   const session = await auth()
 

@@ -7,6 +7,8 @@ import {
   getRequestOrigin,
 } from "@/lib/youtube"
 
+export const dynamic = "force-dynamic"
+
 export async function GET(request: NextRequest) {
   const origin = getRequestOrigin(request)
   const session = await auth()

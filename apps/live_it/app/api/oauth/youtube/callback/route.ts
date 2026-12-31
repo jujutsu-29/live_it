@@ -13,6 +13,8 @@ import {
   getRequestOrigin,
 } from "@/lib/youtube"
 
+export const dynamic = "force-dynamic"
+
 function redirectToProfile(origin: string, query: Record<string, string>) {
   const url = new URL("/profile", origin)
   for (const [key, value] of Object.entries(query)) {

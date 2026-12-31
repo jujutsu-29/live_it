@@ -1,0 +1,1 @@
+ALTER TABLE "Broadcast" ADD COLUMN "tracks" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];

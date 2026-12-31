@@ -41,8 +41,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { useToast } from "@/hooks/use-toast"
 import { fetchVideos } from "@/lib/actions/videos"
-import { getUserStreamKey } from "@/lib/actions/user"
-import { decrypt } from "@/lib/actions/crypto"
+import { hasOwnStreamKey } from "@/lib/actions/user"
 import { features } from "@/lib/features"
 import { cn } from "@/lib/utils"
 
@@ -137,7 +136,7 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
   const [searchQuery, setSearchQuery] = useState("")
   const [filterStatus, setFilterStatus] = useState<FilterStatus>("all")
   const [viewMode, setViewMode] = useState<ViewMode>("grid")
-  const [streamKey, setStreamKey] = useState<string | null>(null)
+  const [streamKey, setStreamKey] = useState(false)
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false)
   const [isKeyLoading, setIsKeyLoading] = useState(true)
   const [isVideosLoading, setIsVideosLoading] = useState(true)
@@ -170,13 +169,13 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
 
     const loadKey = async () => {
       try {
-        const res = await getUserStreamKey(userId)
+        const res = await hasOwnStreamKey()
         if (!cancelled) {
-          setStreamKey(res?.streamKey || "")
+          setStreamKey(res)
         }
       } catch {
         if (!cancelled) {
-          setStreamKey(null)
+          setStreamKey(false)
         }
       } finally {
         if (!cancelled) {
@@ -218,8 +217,10 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
     }
 
     void load()
+    const poll = setInterval(() => { if (!cancelled) void fetchVideos(userId).then(result => {if (!cancelled) setVideos(result)}).catch(()=>{}) }, 5000)
     return () => {
       cancelled = true
+      clearInterval(poll)
     }
   }, [userId, toast])
 
@@ -323,30 +324,17 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
         return
       }
 
-      const decryptedStreamKey = await decrypt(streamKey)
       const { data } = await axios.post("/api/worker/start-stream", {
         id: video.id,
-        streamKey: decryptedStreamKey,
       })
 
       if (!data || data.error) throw new Error("Failed to start stream")
 
-      setLiveStreams((prev) => ({
-        ...prev,
-        [video.id]: {
-          youtubeUrl: data.youtubeUrl,
-          streamId: data.streamId,
-          startedAt: data.startedAt || new Date().toISOString(),
-        },
-      }))
-
-      setVideos((prevVideos) =>
-        prevVideos.map((v) => (v.id === video.id ? { ...v, status: "streaming" } : v)),
-      )
-
+      // Poll the server's persisted status. A queued response does not prove RTMP is live.
+      setVideos(await fetchVideos(userId!))
       toast({
         title: "Broadcast Queued",
-        description: `"${video.title}" is going live to YouTube.`,
+        description: `"${video.title}" is queued for YouTube.`,
       })
     } catch {
       toast({
@@ -395,7 +383,7 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
     if (!video.thumbnail || !s3BucketName || !s3Region || failedThumbnails[video.id]) {
       return null
     }
-    return `https://${s3BucketName}.s3.${s3Region}.amazonaws.com/${video.thumbnail}`
+    return video.thumbnail.startsWith("https://") ? video.thumbnail : null
   }
 
   const hasFilters = searchQuery.trim().length > 0 || filterStatus !== "all"

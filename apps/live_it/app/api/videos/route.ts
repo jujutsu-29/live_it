@@ -1,36 +1,10 @@
-// packages/api/src/routes/videos.ts
-import { db } from "@liveit/db";
-import { getSignedUrl } from "@aws-sdk/cloudfront-signer";
+import { NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
+import { fetchVideos } from "@/lib/actions/videos";
 
-export async function getUserVideos(userId: string) {
-  // fetch videos uploaded by user
-  const videos = await db.videoJob.findMany({
-    where: { userId },
-    select: {
-      id: true,
-    //   title: true,
-      s3Key: true,
-    //   duration: true,
-    //   thumbnailUrl: true
-    },
-  });
-
-  // map videos to include CloudFront signed URL
-  const videosWithUrls = videos.map(video => {
-    if (!video.s3Key) return video;
-
-    const signedUrl = getSignedUrl({
-      url: `https://${process.env.CF_DOMAIN}/${video.s3Key}`,
-      keyPairId: process.env.CF_KEY_PAIR_ID!,
-      privateKey: process.env.CF_PRIVATE_KEY!,
-      dateLessThan: new Date(Date.now() + 60 * 60 * 1000), // 1 hour expiry
-    });
-
-    return {
-      ...video,
-      previewUrl: signedUrl,
-    };
-  });
-
-  return videosWithUrls;
+export async function GET() {
+  const user = (await auth())?.user;
+  if (!user?.id) return NextResponse.json({error:"Unauthorized"},{status:401});
+  try {return NextResponse.json(await fetchVideos(user.id))}
+  catch {return NextResponse.json({error:"Library unavailable"},{status:503})}
 }

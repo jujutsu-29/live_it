@@ -26,7 +26,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { fetchVideos } from "@/lib/actions/videos"
-import { getUserStreamKey } from "@/lib/actions/user"
+import { getOwnStreamSettings } from "@/lib/actions/user"
 
 type VideoStatus = "active" | "deleted" | "streaming" | "stopped" | "failed"
 
@@ -118,14 +118,14 @@ export default function DashboardPage() {
     try {
       const [fetchedVideos, userStreamData] = await Promise.all([
         fetchVideos(userId),
-        getUserStreamKey(userId),
+        getOwnStreamSettings(),
       ])
 
       const visibleVideos = (fetchedVideos as DashboardVideo[]).filter(
         (video) => video.status !== "deleted"
       )
       setVideos(visibleVideos)
-      setHasStreamKey(Boolean(userStreamData?.streamKey))
+      setHasStreamKey(userStreamData.hasKey)
       setYoutubeHandle(userStreamData?.youtubeUserName ?? null)
     } catch (err) {
       console.error("Failed to load dashboard data:", err)

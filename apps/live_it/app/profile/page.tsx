@@ -9,11 +9,8 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
-  Copy,
   Edit3,
   ExternalLink,
-  Eye,
-  EyeOff,
   KeyRound,
   Link2,
   RefreshCw,
@@ -32,8 +29,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useToast } from "@/hooks/use-toast"
-import { decrypt } from "@/lib/actions/crypto"
-import { getUserStreamKey, updateProfile } from "@/lib/actions/user"
+import { getOwnStreamSettings, updateProfile } from "@/lib/actions/user"
 
 function ProfileContent() {
   const { data: session } = useSession()
@@ -49,7 +45,6 @@ function ProfileContent() {
   const [isSaving, setIsSaving] = useState(false)
   const [isDisconnecting, setIsDisconnecting] = useState(false)
   const [isLoadingKey, setIsLoadingKey] = useState(true)
-  const [showKey, setShowKey] = useState(false)
 
   const [profile, setProfile] = useState({
     name: "",
@@ -60,7 +55,7 @@ function ProfileContent() {
     youtubeConnected: false,
     youtubeChannelId: "",
   })
-  const [savedStreamKey, setSavedStreamKey] = useState("")
+  const [hasSavedKey, setHasSavedKey] = useState(false)
 
   useEffect(() => {
     setBannerDismissed(false)
@@ -85,28 +80,25 @@ function ProfileContent() {
     let cancelled = false
     setIsLoadingKey(true)
 
-    async function loadStreamKey(id: string) {
+    async function loadStreamSettings() {
       try {
-        const res = await getUserStreamKey(id)
-        let decryptedKey = ""
-        if (res?.streamKey) {
-          decryptedKey = await decrypt(res.streamKey)
-        }
+        const res = await getOwnStreamSettings()
         const handle = res?.youtubeUserName || ""
         const connected = Boolean(res?.youtubeConnected)
         const channelId = res?.youtubeChannelId || ""
+        const hasKey = Boolean(res?.hasKey)
 
         if (!cancelled) {
           setProfile((prev) => ({
             ...prev,
-            streamKey: decryptedKey,
+            streamKey: "",
             youtubeUserName: handle,
             youtubeConnected: connected,
             youtubeChannelId: channelId,
           }))
-          setSavedStreamKey(decryptedKey)
+          setHasSavedKey(hasKey)
 
-          if (!connected && !decryptedKey) {
+          if (!connected && !hasKey) {
             setManualOpen(true)
             setIsEditingManual(true)
           } else {
@@ -127,7 +119,7 @@ function ProfileContent() {
       }
     }
 
-    void loadStreamKey(userId)
+    void loadStreamSettings()
     return () => {
       cancelled = true
     }
@@ -135,23 +127,30 @@ function ProfileContent() {
 
   const handleSaveManualKey = async () => {
     if (!session?.user?.id) return
+    const trimmedKey = profile.streamKey.trim()
+    if (!trimmedKey) {
+      toast({
+        title: "Enter a stream key",
+        description: "Paste your YouTube Studio stream key before saving.",
+        variant: "destructive",
+      })
+      return
+    }
+
     setIsSaving(true)
     try {
-      const trimmedKey = profile.streamKey.trim()
       await updateProfile(
         {
-          streamKey: trimmedKey || null,
+          streamKey: trimmedKey,
         },
         session.user.id,
       )
-      setProfile((prev) => ({ ...prev, streamKey: trimmedKey }))
-      setSavedStreamKey(trimmedKey)
+      setProfile((prev) => ({ ...prev, streamKey: "" }))
+      setHasSavedKey(true)
       setIsEditingManual(false)
       toast({
         title: "Stream key saved",
-        description: trimmedKey
-          ? "Your encrypted YouTube stream key has been updated."
-          : "Your saved stream key has been cleared.",
+        description: "Your encrypted YouTube stream key has been updated.",
       })
     } catch {
       toast({
@@ -167,7 +166,7 @@ function ProfileContent() {
   const handleCancelManual = () => {
     setProfile((prev) => ({
       ...prev,
-      streamKey: savedStreamKey,
+      streamKey: "",
     }))
     setIsEditingManual(false)
   }
@@ -187,7 +186,7 @@ function ProfileContent() {
         youtubeUserName: "",
         youtubeChannelId: "",
       }))
-      if (!savedStreamKey) {
+      if (!hasSavedKey) {
         setManualOpen(true)
         setIsEditingManual(true)
       }
@@ -206,24 +205,7 @@ function ProfileContent() {
     }
   }
 
-  const handleCopyKey = async () => {
-    if (!profile.streamKey) return
-    try {
-      await navigator.clipboard.writeText(profile.streamKey)
-      toast({
-        title: "Copied",
-        description: "Stream key copied to clipboard.",
-      })
-    } catch {
-      toast({
-        title: "Copy failed",
-        description: "Unable to copy stream key automatically.",
-        variant: "destructive",
-      })
-    }
-  }
-
-  const isKeyConfigured = Boolean(savedStreamKey)
+  const isKeyConfigured = hasSavedKey
   const displayHandle = profile.youtubeUserName || profile.youtubeChannelId || "Connected Channel"
   const initials =
     profile.name
@@ -313,7 +295,7 @@ function ProfileContent() {
                     </CardDescription>
                   </div>
                   <span className="hidden sm:inline-flex rounded border border-border bg-secondary px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
-                    rtmp://a.rtmp.youtube.com/live2
+                    rtmps://a.rtmps.youtube.com:443/live2
                   </span>
                 </div>
               </CardHeader>
@@ -547,46 +529,28 @@ function ProfileContent() {
                               className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
                             >
                               <Edit3 className="mr-1 h-3 w-3" />
-                              Edit Key
+                              {isKeyConfigured ? "Replace Key" : "Edit Key"}
                             </Button>
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2">
-                          <div className="relative flex-1">
-                            <Input
-                              id="streamKey"
-                              type={showKey ? "text" : "password"}
-                              value={isLoadingKey ? "" : profile.streamKey}
-                              onChange={(e) => setProfile({ ...profile, streamKey: e.target.value })}
-                              disabled={!isEditingManual || isLoadingKey}
-                              placeholder={
-                                isLoadingKey
-                                  ? "Loading stream key…"
+                        <div className="relative flex-1">
+                          <Input
+                            id="streamKey"
+                            type="password"
+                            autoComplete="new-password"
+                            value={isLoadingKey ? "" : profile.streamKey}
+                            onChange={(e) => setProfile({ ...profile, streamKey: e.target.value })}
+                            disabled={!isEditingManual || isLoadingKey}
+                            placeholder={
+                              isLoadingKey
+                                ? "Loading stream key…"
+                                : isKeyConfigured
+                                  ? "Saved securely. Enter a new key to replace."
                                   : "Paste your YouTube Studio stream key (e.g. abcd-efgh-ijkl-mnop)"
-                              }
-                              className="bg-background pr-10 font-mono text-xs"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setShowKey((prev) => !prev)}
-                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                              aria-label={showKey ? "Hide stream key" : "Show stream key"}
-                            >
-                              {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                            </button>
-                          </div>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon"
-                            onClick={() => void handleCopyKey()}
-                            disabled={!profile.streamKey}
-                            className="shrink-0 bg-transparent"
-                            aria-label="Copy stream key"
-                          >
-                            <Copy className="h-4 w-4" />
-                          </Button>
+                            }
+                            className="bg-background font-mono text-xs"
+                          />
                         </div>
 
                         <p className="text-[11px] text-muted-foreground">

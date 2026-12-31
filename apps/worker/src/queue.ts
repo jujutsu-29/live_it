@@ -1,77 +1,50 @@
-import { db } from '@liveit/db'; 
-import { downloadVideo, startStreaming } from './stream.js';
-
-interface StreamJob {
-  id: string;        // Video ID
-  s3Key: string;
-  streamKey: string;
+import { db } from "@liveit/db";
+import { rm } from "node:fs/promises";
+import type { ChildProcess } from "node:child_process";
+import { downloadVideo,startStreaming } from "./stream.js";
+interface StreamJob {id:string;userId:string;s3Key:string;streamKey:string}
+interface RunningJob {job:StreamJob;abort:AbortController;child?:ChildProcess;done?:Promise<void>}
+const running=new Map<string,RunningJob>();
+export function hasStreamJob(id:string){return running.has(id)}
+export function addStreamJob(job:StreamJob):boolean{
+  if(running.has(job.id)||[...running.values()].some(v=>v.job.userId===job.userId))return false;
+  const entry={job,abort:new AbortController()} as RunningJob;
+  running.set(job.id,entry);
+  entry.done=run(entry);
+  return true;
 }
-
-// Simple in-memory queue array
-const jobQueue: StreamJob[] = [];
-let isProcessing = false; // Flag to prevent processing multiple jobs at once
-
-// Function to add a job to the queue
-export function addStreamJob(job: StreamJob) {
-  jobQueue.push(job);
-  console.log(`📥 Added job for video ${job.id} to queue. Queue size: ${jobQueue.length}`);
-  // Start processing if not already running
-  processQueue(); 
-}
-
-// Function to process the next job in the queue
-async function processQueue() {
-  if (isProcessing || jobQueue.length === 0) {
-    return; // Don't process if already busy or queue is empty
-  }
-
-  isProcessing = true;
-  const job = jobQueue.shift(); // Get the next job (FIFO)
-
-  if (!job) {
-    isProcessing = false;
-    return; 
-  }
-
-  console.log(`🛠️ Processing job for video ${job.id}...`);
-
-  try {
-    // --- The actual long-running work ---
-    console.log(`⬇️ Downloading video for job ${job.id}...`);
-    const localPath = await downloadVideo(job.s3Key);
-
-    console.log(`▶️ Starting stream for job ${job.id}...`);
-    // Pass the actual streamKey here
-    startStreaming(job.id, job.streamKey, localPath); 
-
-    await db.video.updateMany({
-      where: { id: job.id },
-      data: { status: 'streaming', live_startedAt: new Date() },
+async function run(entry:RunningJob){
+  const {job,abort}=entry;
+  let file:string|undefined;let timeout:NodeJS.Timeout|undefined;
+  try{
+    timeout=setTimeout(()=>abort.abort(),20*60*1000);
+    file=await downloadVideo(job.s3Key,abort.signal);
+    clearTimeout(timeout);timeout=undefined;
+    if(abort.signal.aborted)return;
+    const child=startStreaming(job.streamKey,file);entry.child=child;
+    const exited=new Promise<void>((resolve,reject)=>{
+      child.once("error",reject);child.once("close",()=>resolve());
     });
-    console.log(`✅ Job completed for video ${job.id}.`);
-    // --- Work finished ---
-
-  } catch (error) {
-    console.error(`❌ Job failed for video ${job.id}:`, error);
-    // Optionally update DB status to 'failed'
-    try {
-      await db.video.updateMany({
-        where: { id: job.id },
-        data: { status: 'failed' }, // Mark as failed
-      });
-    } catch (dbError) {
-      console.error(`Failed to update status to 'failed' for video ${job.id}:`, dbError);
-    }
-  } finally {
-    isProcessing = false; // Release the lock
-    // Check if there are more jobs
-    setTimeout(processQueue, 1000); // Check again after a short delay
+    // Attach a handler immediately to avoid unhandled spawn failures.
+    void exited.catch(()=>{});
+    await new Promise<void>((resolve,reject)=>{child.once("spawn",resolve);child.once("error",reject)});
+    if(abort.signal.aborted){child.kill("SIGKILL");await exited.catch(()=>{});return}
+    await db.video.updateMany({where:{id:job.id,userId:job.userId},data:{status:"streaming",live_startedAt:new Date(),live_stoppedAt:null}});
+    await exited;
+    if(!abort.signal.aborted) await db.video.updateMany({where:{id:job.id,userId:job.userId},data:{status:"failed",live_stoppedAt:new Date()}});
+  }catch{
+    if(entry.child&&!entry.child.killed)entry.child.kill("SIGKILL");
+    if(!abort.signal.aborted) await db.video.updateMany({where:{id:job.id,userId:job.userId},data:{status:"failed",live_stoppedAt:new Date()}}).catch(()=>{});
+  }finally{
+    if(timeout)clearTimeout(timeout);
+    if(file)await rm(file,{force:true}).catch(()=>{});
+    running.delete(job.id);
   }
 }
-
-// // Optional: Start processing automatically when the server starts
-// // (Call this once in your main server file)
-// export function startQueueWorker() {
-//     console.log("🚀 Queue worker started.");
-//     processQueue();
-// }
+export async function stopStreamJob(id:string){
+  const entry=running.get(id);
+  if(!entry)return;
+  entry.abort.abort();
+  entry.child?.kill("SIGKILL");
+  await entry.done;
+}

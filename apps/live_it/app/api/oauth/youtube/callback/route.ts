@@ -2,7 +2,7 @@ import crypto from "crypto"
 import { NextResponse, type NextRequest } from "next/server"
 import { db } from "@liveit/db"
 import { auth } from "@/lib/auth"
-import { encrypt } from "@/lib/actions/crypto"
+import { encrypt } from "@/lib/stream-key"
 import {
   YOUTUBE_OAUTH_PROVIDER,
   YOUTUBE_STATE_COOKIE,

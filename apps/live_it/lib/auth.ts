@@ -84,7 +84,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           accessToken: account.access_token,
           accessTokenExpires: expiresAt,
           refreshToken: account.refresh_token ?? t.refreshToken,
-          user,
+          user: {id:user.id,name:user.name,email:user.email,image:user.image},
           error: undefined,
         }
       }
@@ -109,10 +109,11 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         ...session,
         user: {
           ...session.user,
-          ...(t.user ?? {}),
+          name: t.user?.name ?? session.user?.name,
+          email: t.user?.email ?? session.user?.email,
+          image: t.user?.image ?? session.user?.image,
           ...(resolvedId ? { id: resolvedId } : {}),
         },
-        accessToken: t.accessToken,
         error: t.error,
       }
     },

@@ -201,11 +201,12 @@ export function VideoUploadDialog({ open, onOpenChange, onUploadSuccess }: Video
           throw new Error(thumbUrlResponse.error || "Failed to get thumbnail upload URL.")
         }
 
-        await fetch(thumbUrlResponse.url, {
+        const thumbResponse = await fetch(thumbUrlResponse.url, {
           method: "PUT",
           headers: { "Content-Type": "image/jpeg" },
           body: generatedThumbnail,
         })
+        if (!thumbResponse.ok) throw new Error("Thumbnail upload failed");
         thumbnailS3Key = thumbUrlResponse.key
       }
 

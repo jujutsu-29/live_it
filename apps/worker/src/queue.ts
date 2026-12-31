@@ -2,7 +2,8 @@ import { db } from "@liveit/db";
 import { basename } from "node:path";
 import { rm, writeFile } from "node:fs/promises";
 import type { ChildProcess } from "node:child_process";
-import { downloadVideo, startStreaming } from "./stream.js";
+import { downloadPlaylist } from "./media.js";
+import { startStreaming } from "./stream.js";
 interface StreamJob {
   id: string;
   userId: string;
@@ -41,8 +42,12 @@ async function run(entry: RunningJob) {
   let timeout: NodeJS.Timeout | undefined;
   try {
     timeout = setTimeout(() => abort.abort(), 20 * 60 * 1000);
-    for (const key of [job.s3Key, ...(job.keys ?? [])])
-      files.push(await downloadVideo(key, abort.signal));
+    files.push(
+      ...(await downloadPlaylist(
+        [job.s3Key, ...(job.keys ?? [])],
+        abort.signal,
+      )),
+    );
     let file = files[0]!;
     if (files.length > 1) {
       file += ".ffconcat";

@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-export { downloadVideo } from "./media.js";
+
 export function startStreaming(streamKey: string, file: string): ChildProcess {
   // Keep FFmpeg diagnostic output private: an ingest URL can include the secret stream key.
   return spawn(

@@ -217,11 +217,13 @@ test("preloads early and gates encoder start and stop on absolute deadlines", as
         },
       },
     },
-    "./stream.js": {
-      downloadVideo: async () => {
+    "./media.js": {
+      downloadPlaylist: async () => {
         loaded = Date.now();
-        return "local.mp4";
+        return ["local.mp4"];
       },
+    },
+    "./stream.js": {
       startStreaming: () => {
         started = Date.now();
         const child = new EventEmitter();

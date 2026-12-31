@@ -75,3 +75,48 @@ export async function downloadVideo(key: string, signal?: AbortSignal) {
   fs.linkSync(media.path, file);
   return file;
 }
+
+const limit = Math.max(
+  1,
+  Math.min(12, Math.floor(Number(process.env.MEDIA_CONCURRENCY) || 3)),
+);
+const waiting: Array<() => void> = [];
+let slots = limit;
+async function limited<T>(operation: () => Promise<T>) {
+  if (slots) slots--;
+  else await new Promise<void>((resolve) => waiting.push(resolve));
+  try {
+    return await operation();
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else slots++;
+  }
+}
+
+export async function downloadPlaylist(keys: string[], signal: AbortSignal) {
+  const files: string[] = [];
+  let cursor = 0;
+  let failure: unknown;
+  async function worker() {
+    while (cursor < keys.length && !failure) {
+      const index = cursor++;
+      try {
+        files[index] = await limited(() => {
+          signal.throwIfAborted();
+          return downloadVideo(keys[index]!, signal);
+        });
+      } catch (e) {
+        failure = e;
+      }
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(limit, keys.length) }, worker),
+  );
+  if (failure) {
+    for (const file of files) if (file) fs.rmSync(file, { force: true });
+    throw failure;
+  }
+  return files;
+}

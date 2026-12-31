@@ -19,6 +19,7 @@ function setup(t, overrides = {}) {
     async send(cmd) {
       if (cmd instanceof GetObjectCommand) {
         state.gets++;
+        if (state.fetch) return state.fetch(cmd.input.Key);
         assert.equal(cmd.input.IfMatch, state.etag);
         return { Body: Readable.from(["abc"]) };
       }
@@ -61,4 +62,32 @@ test("recurring downloads reuse completed versions and isolate active files", as
   m.etag = "changed";
   await m.downloadVideo("uploads/a");
   assert.equal(m.gets, 2);
+});
+
+test("concurrency is shared across playlists and playback order is stable", async (t) => {
+  const m = setup(t);
+  let active = 0,
+    peak = 0;
+  m.fetch = async (key) => {
+    peak = Math.max(peak, ++active);
+    await new Promise((resolve) =>
+      setTimeout(resolve, key.endsWith("1") ? 40 : 5),
+    );
+    active--;
+    return { Body: Readable.from([key.slice(-3)]) };
+  };
+  const signal = new AbortController().signal;
+  const lists = await Promise.all(
+    ["a", "b"].map((prefix) =>
+      m.downloadPlaylist(
+        [1, 2, 3, 4].map((i) => "uploads/" + prefix + "0" + i),
+        signal,
+      ),
+    ),
+  );
+  assert.equal(peak, 3);
+  assert.deepEqual(
+    lists[0].map((file) => fs.readFileSync(file, "utf8")),
+    ["a01", "a02", "a03", "a04"],
+  );
 });

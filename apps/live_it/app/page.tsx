@@ -148,7 +148,7 @@ export default function LandingPage() {
             </h1>
 
             <p className="mx-auto mt-6 max-w-2xl text-base text-muted-foreground sm:text-lg text-pretty leading-relaxed">
-              Upload your video once, add your YouTube stream key, and let LiveIt run a continuous
+              Upload your video once, add your YouTube stream key, and let PermaRelay run a continuous
               24/7 broadcast — even when your computer is turned off.
             </p>
 
@@ -180,7 +180,7 @@ export default function LandingPage() {
                   <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-zinc-700" />
                   <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-zinc-700" />
                   <span className="ml-2 truncate font-mono text-[11px] text-muted-foreground sm:ml-3">
-                    liveit.studio / video-library
+                    permarelay.co.in / video-library
                   </span>
                 </div>
                 <div className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-primary/40 bg-primary/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-primary">
@@ -435,7 +435,7 @@ export default function LandingPage() {
             </Link>
           </div>
           <p className="text-xs text-muted-foreground">
-            &copy; {new Date().getFullYear()} LiveIt. All rights reserved.
+            &copy; {new Date().getFullYear()} PermaRelay. All rights reserved.
           </p>
         </div>
       </footer>

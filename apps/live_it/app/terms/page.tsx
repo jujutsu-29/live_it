@@ -18,7 +18,7 @@ import { buildPageMetadata } from "@/lib/seo"
 export const metadata: Metadata = buildPageMetadata({
   title: "Terms of Service",
   description:
-    "Terms governing your use of LiveIt's 24/7 cloud live streaming studio for YouTube, including YouTube channel authorization, content rights, and acceptable use.",
+    "Terms governing your use of PermaRelay's 24/7 cloud live streaming studio for YouTube, including YouTube channel authorization, content rights, and acceptable use.",
   path: "/terms",
 })
 
@@ -52,9 +52,9 @@ export default function TermsOfServicePage() {
               Terms of Service
             </h1>
             <p className="mt-3 max-w-2xl text-sm text-muted-foreground sm:text-base leading-relaxed">
-              These Terms of Service (&ldquo;Terms&rdquo;) govern your access to and use of LiveIt
+              These Terms of Service (&ldquo;Terms&rdquo;) govern your access to and use of PermaRelay
               (&ldquo;we,&rdquo; &ldquo;our,&rdquo; or &ldquo;us&rdquo;). By creating an account or
-              using LiveIt, you agree to these Terms and our{" "}
+              using PermaRelay, you agree to these Terms and our{" "}
               <Link
                 href="/privacy"
                 className="font-medium text-primary underline underline-offset-4 hover:opacity-80"
@@ -81,7 +81,7 @@ export default function TermsOfServicePage() {
                 </h2>
               </div>
               <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
-                LiveIt is a cloud-based creator studio that enables creators to upload pre-recorded
+                PermaRelay is a cloud-based creator studio that enables creators to upload pre-recorded
                 video files and broadcast them continuously (24/7) to YouTube Live from cloud
                 servers without keeping a personal computer or local streaming software running.
               </p>
@@ -97,7 +97,7 @@ export default function TermsOfServicePage() {
               </div>
               <ul className="mt-4 list-disc space-y-2.5 pl-5 text-sm text-muted-foreground leading-relaxed">
                 <li>
-                  To use LiveIt, you must sign in with a valid Google account and provide accurate
+                  To use PermaRelay, you must sign in with a valid Google account and provide accurate
                   information. You are responsible for safeguarding your account and for all
                   broadcasts initiated under your account.
                 </li>
@@ -111,7 +111,7 @@ export default function TermsOfServicePage() {
                 </li>
                 <li>
                   You represent that you are the owner or an authorized manager of any YouTube
-                  channel you connect to LiveIt. You may disconnect your channel anytime in{" "}
+                  channel you connect to PermaRelay. You may disconnect your channel anytime in{" "}
                   <Link
                     href="/profile"
                     className="font-medium text-primary underline underline-offset-4 hover:opacity-80"
@@ -142,7 +142,7 @@ export default function TermsOfServicePage() {
               </div>
               <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
                 You retain full ownership of the videos, thumbnails, and metadata you upload to
-                LiveIt. By uploading content, you grant LiveIt a limited, non-exclusive, revocable
+                PermaRelay. By uploading content, you grant PermaRelay a limited, non-exclusive, revocable
                 license solely to store, process, and transmit that content to YouTube on your
                 behalf as directed by you.
               </p>
@@ -155,7 +155,7 @@ export default function TermsOfServicePage() {
                 </li>
                 <li>
                   <strong className="text-foreground">YouTube Terms &amp; Guidelines:</strong> By
-                  using LiveIt to stream to YouTube, you agree to comply with the{" "}
+                  using PermaRelay to stream to YouTube, you agree to comply with the{" "}
                   <a
                     href="https://www.youtube.com/t/terms"
                     target="_blank"
@@ -176,7 +176,7 @@ export default function TermsOfServicePage() {
                   .
                 </li>
                 <li>
-                  LiveIt does not review or endorse user content and is not responsible for
+                  PermaRelay does not review or endorse user content and is not responsible for
                   copyright claims, Content ID disputes, strikes, or channel actions taken by
                   YouTube.
                 </li>
@@ -190,7 +190,7 @@ export default function TermsOfServicePage() {
                 <h2 className="text-lg font-semibold text-foreground">4. Acceptable Use</h2>
               </div>
               <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
-                You agree not to misuse LiveIt. Specifically, you must not:
+                You agree not to misuse PermaRelay. Specifically, you must not:
               </p>
               <ul className="mt-4 list-disc space-y-2 pl-5 text-sm text-muted-foreground leading-relaxed">
                 <li>
@@ -202,7 +202,7 @@ export default function TermsOfServicePage() {
                   controls.
                 </li>
                 <li>
-                  Interfere with, overload, or disrupt LiveIt&apos;s cloud streaming servers,
+                  Interfere with, overload, or disrupt PermaRelay&apos;s cloud streaming servers,
                   storage infrastructure, or other users&apos; broadcasts.
                 </li>
                 <li>
@@ -221,14 +221,14 @@ export default function TermsOfServicePage() {
                 </h2>
               </div>
               <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
-                LiveIt is currently offered in Open Beta on an &ldquo;as is&rdquo; and &ldquo;as
+                PermaRelay is currently offered in Open Beta on an &ldquo;as is&rdquo; and &ldquo;as
                 available&rdquo; basis. While we work to keep cloud broadcasts stable and online
                 24/7, we do not guarantee uninterrupted, error-free, or lossless streaming. Service
                 availability may be affected by scheduled maintenance, cloud provider outages,
                 network conditions, or changes to YouTube&apos;s Live API or RTMP ingest endpoints.
               </p>
               <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
-                To the fullest extent permitted by applicable law, LiveIt and its operators disclaim
+                To the fullest extent permitted by applicable law, PermaRelay and its operators disclaim
                 all warranties (express or implied) and shall not be liable for any indirect,
                 incidental, special, consequential, or punitive damages, including lost revenue,
                 lost viewers, or channel interruptions arising from your use of the service.
@@ -242,7 +242,7 @@ export default function TermsOfServicePage() {
                 <h2 className="text-lg font-semibold text-foreground">6. Termination</h2>
               </div>
               <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
-                You may stop using LiveIt at any time by stopping your active streams, deleting your
+                You may stop using PermaRelay at any time by stopping your active streams, deleting your
                 uploaded videos, disconnecting your YouTube channel, or requesting full account
                 deletion as described in our{" "}
                 <Link
@@ -254,7 +254,7 @@ export default function TermsOfServicePage() {
                 .
               </p>
               <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
-                We reserve the right to suspend or terminate your access to LiveIt — and stop any
+                We reserve the right to suspend or terminate your access to PermaRelay — and stop any
                 active cloud broadcasts — if you violate these Terms, infringe third-party rights,
                 or engage in conduct that puts our infrastructure or compliance with Google/YouTube
                 policies at risk.
@@ -270,7 +270,7 @@ export default function TermsOfServicePage() {
                 </h2>
               </div>
               <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
-                We may update these Terms from time to time as LiveIt evolves. Continued use of the
+                We may update these Terms from time to time as PermaRelay evolves. Continued use of the
                 service after updated Terms are posted constitutes your acceptance of the revised
                 Terms.
               </p>
@@ -312,7 +312,7 @@ export default function TermsOfServicePage() {
             </Link>
           </div>
           <p className="text-xs text-muted-foreground">
-            &copy; {new Date().getFullYear()} LiveIt. All rights reserved.
+            &copy; {new Date().getFullYear()} PermaRelay. All rights reserved.
           </p>
         </div>
       </footer>

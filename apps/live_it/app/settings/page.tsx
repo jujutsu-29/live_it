@@ -46,8 +46,8 @@ export default function SettingsPage() {
         title="Settings"
         description={
           features.notifications
-            ? "Customize your LiveIt workspace appearance, notifications, and account preferences."
-            : "Customize your LiveIt workspace appearance and account preferences."
+            ? "Customize your PermaRelay workspace appearance, notifications, and account preferences."
+            : "Customize your PermaRelay workspace appearance and account preferences."
         }
       >
         <Tabs defaultValue="general" className="space-y-6">
@@ -85,7 +85,7 @@ export default function SettingsPage() {
                   <Palette className="h-4 w-4 text-primary" />
                   Appearance
                 </CardTitle>
-                <CardDescription>Customize how LiveIt looks and feels.</CardDescription>
+                <CardDescription>Customize how PermaRelay looks and feels.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
                 <div className="space-y-3">
@@ -232,7 +232,7 @@ export default function SettingsPage() {
                     {
                       key: "marketing" as const,
                       title: "Product Updates",
-                      description: "Release notes for new LiveIt features and studio upgrades.",
+                      description: "Release notes for new PermaRelay features and studio upgrades.",
                     },
                   ].map((item) => (
                     <div key={item.key} className="flex items-center justify-between gap-4">

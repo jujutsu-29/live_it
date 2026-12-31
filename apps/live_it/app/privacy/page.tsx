@@ -8,7 +8,7 @@ import { buildPageMetadata } from "@/lib/seo"
 export const metadata: Metadata = buildPageMetadata({
   title: "Privacy Policy",
   description:
-    "How LiveIt collects, uses, protects, and deletes your Google account data, YouTube Live credentials, and uploaded videos.",
+    "How PermaRelay collects, uses, protects, and deletes your Google account data, YouTube Live credentials, and uploaded videos.",
   path: "/privacy",
 })
 
@@ -60,7 +60,7 @@ export default function PrivacyPolicyPage() {
               Privacy Policy
             </h1>
             <p className="mt-3 max-w-2xl text-sm text-muted-foreground sm:text-base leading-relaxed">
-              This Privacy Policy explains how LiveIt (&ldquo;we,&rdquo; &ldquo;our,&rdquo; or
+              This Privacy Policy explains how PermaRelay (&ldquo;we,&rdquo; &ldquo;our,&rdquo; or
               &ldquo;us&rdquo;) collects, uses, stores, and protects your information when you use
               our 24/7 cloud live streaming studio for YouTube.
             </p>
@@ -128,7 +128,7 @@ export default function PrivacyPolicyPage() {
                   <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-xs text-foreground break-all">
                     https://www.googleapis.com/auth/youtube
                   </code>{" "}
-                  scope. This allows LiveIt to read your YouTube channel metadata (such as channel ID
+                  scope. This allows PermaRelay to read your YouTube channel metadata (such as channel ID
                   and channel title) and configure your YouTube Live broadcast and RTMP stream
                   ingest settings (including your RTMP ingest URL and stream key). Alternatively,
                   you may manually provide a YouTube RTMP stream key.
@@ -136,7 +136,7 @@ export default function PrivacyPolicyPage() {
                 <li className="rounded-xl border border-border/80 bg-background/50 p-4">
                   <strong className="text-foreground">Creator-Uploaded Content:</strong> Pre-recorded
                   video files (such as MP4, WEBM, or MOV), thumbnails, video titles, and broadcast
-                  configuration preferences that you upload to your LiveIt cloud video library.
+                  configuration preferences that you upload to your PermaRelay cloud video library.
                 </li>
                 <li className="rounded-xl border border-border/80 bg-background/50 p-4">
                   <strong className="text-foreground">Operational &amp; Broadcast Metadata:</strong>{" "}
@@ -155,11 +155,11 @@ export default function PrivacyPolicyPage() {
                 </h2>
               </div>
               <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
-                We use your information strictly to deliver and operate LiveIt&apos;s user-facing
+                We use your information strictly to deliver and operate PermaRelay&apos;s user-facing
                 cloud streaming features:
               </p>
               <ul className="mt-4 list-disc space-y-2 pl-5 text-sm text-muted-foreground leading-relaxed">
-                <li>Authenticate your LiveIt Creator Studio account and maintain your session.</li>
+                <li>Authenticate your PermaRelay Creator Studio account and maintain your session.</li>
                 <li>Verify your connected YouTube channel and configure your live broadcast destination.</li>
                 <li>Store your uploaded videos and run user-initiated 24/7 cloud live broadcasts to YouTube.</li>
                 <li>Display real-time broadcast status, troubleshoot stream errors, and prevent abuse.</li>
@@ -182,7 +182,7 @@ export default function PrivacyPolicyPage() {
                 </h2>
               </div>
               <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
-                LiveIt&apos;s use and transfer to any other app of information received from Google
+                PermaRelay&apos;s use and transfer to any other app of information received from Google
                 APIs will adhere to the{" "}
                 <a
                   href="https://developers.google.com/terms/api-services-user-data-policy"
@@ -195,7 +195,7 @@ export default function PrivacyPolicyPage() {
                 , including the Limited Use requirements.
               </p>
               <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
-                LiveIt also uses YouTube API Services in compliance with the{" "}
+                PermaRelay also uses YouTube API Services in compliance with the{" "}
                 <a
                   href="https://developers.google.com/youtube/terms/api-services-terms-of-service"
                   target="_blank"
@@ -204,7 +204,7 @@ export default function PrivacyPolicyPage() {
                 >
                   YouTube API Services Terms of Service
                 </a>
-                . Your use of YouTube features through LiveIt is also subject to the{" "}
+                . Your use of YouTube features through PermaRelay is also subject to the{" "}
                 <a
                   href="https://policies.google.com/privacy"
                   target="_blank"
@@ -245,7 +245,7 @@ export default function PrivacyPolicyPage() {
                 <li>
                   <strong className="text-foreground">Encrypted Credentials:</strong> Google/YouTube
                   OAuth tokens and YouTube RTMP stream keys are encrypted at rest before being stored
-                  in our database and are hidden across the LiveIt user interface.
+                  in our database and are hidden across the PermaRelay user interface.
                 </li>
                 <li>
                   <strong className="text-foreground">Private Cloud Media Storage:</strong> Videos
@@ -255,7 +255,7 @@ export default function PrivacyPolicyPage() {
                 </li>
                 <li>
                   <strong className="text-foreground">Transport Security:</strong> All connections
-                  between your browser, LiveIt servers, cloud storage, and Google/YouTube APIs are
+                  between your browser, PermaRelay servers, cloud storage, and Google/YouTube APIs are
                   protected using HTTPS/TLS encryption in transit.
                 </li>
               </ul>
@@ -276,7 +276,7 @@ export default function PrivacyPolicyPage() {
               </p>
               <ul className="mt-4 list-disc space-y-2.5 pl-5 text-sm text-muted-foreground leading-relaxed">
                 <li>
-                  <strong className="text-foreground">Disconnect YouTube in LiveIt:</strong> Visit
+                  <strong className="text-foreground">Disconnect YouTube in PermaRelay:</strong> Visit
                   your{" "}
                   <Link
                     href="/profile"
@@ -289,7 +289,7 @@ export default function PrivacyPolicyPage() {
                 </li>
                 <li>
                   <strong className="text-foreground">Revoke Google Account Access:</strong> You can
-                  revoke LiveIt&apos;s access to your Google account and YouTube channel at any time
+                  revoke PermaRelay&apos;s access to your Google account and YouTube channel at any time
                   directly from{" "}
                   <a
                     href="https://myaccount.google.com/permissions"
@@ -308,10 +308,10 @@ export default function PrivacyPolicyPage() {
                 </li>
                 <li>
                   <strong className="text-foreground">Full Account Deletion:</strong> To request
-                  permanent deletion of your LiveIt account and all associated records, tokens, and
+                  permanent deletion of your PermaRelay account and all associated records, tokens, and
                   media files, email us at{" "}
                   <a
-                    href={`mailto:${SUPPORT_EMAIL}?subject=LiveIt%20Account%20Deletion%20Request`}
+                    href={`mailto:${SUPPORT_EMAIL}?subject=PermaRelay%20Account%20Deletion%20Request`}
                     className="font-medium text-primary underline underline-offset-4 hover:opacity-80"
                   >
                     {SUPPORT_EMAIL}
@@ -331,7 +331,7 @@ export default function PrivacyPolicyPage() {
                 </h2>
               </div>
               <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
-                We may update this Privacy Policy periodically to reflect improvements to LiveIt or
+                We may update this Privacy Policy periodically to reflect improvements to PermaRelay or
                 changes in legal requirements. When we make changes, we will update the &ldquo;Last
                 updated&rdquo; date at the top of this page.
               </p>
@@ -380,7 +380,7 @@ export default function PrivacyPolicyPage() {
             </Link>
           </div>
           <p className="text-xs text-muted-foreground">
-            &copy; {new Date().getFullYear()} LiveIt. All rights reserved.
+            &copy; {new Date().getFullYear()} PermaRelay. All rights reserved.
           </p>
         </div>
       </footer>

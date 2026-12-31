@@ -5,7 +5,7 @@ import { SITE_NAME, SITE_URL, buildPageMetadata } from "@/lib/seo"
 export const metadata: Metadata = buildPageMetadata({
   title: "Pricing",
   description:
-    "Start 24/7 cloud live streaming to YouTube for free during LiveIt Open Beta. Upload pre-recorded videos and stream continuously with no computer required.",
+    "Start 24/7 cloud live streaming to YouTube for free during PermaRelay Open Beta. Upload pre-recorded videos and stream continuously with no computer required.",
   path: "/pricing",
 })
 
@@ -38,15 +38,15 @@ const pricingStructuredData = {
           name: "Does my computer need to stay on?",
           acceptedAnswer: {
             "@type": "Answer",
-            text: "No. LiveIt broadcasts directly from the cloud, so your YouTube stream stays live 24/7 even when your computer is asleep or turned off.",
+            text: "No. PermaRelay broadcasts directly from the cloud, so your YouTube stream stays live 24/7 even when your computer is asleep or turned off.",
           },
         },
         {
           "@type": "Question",
-          name: "Is LiveIt free to use right now?",
+          name: "Is PermaRelay free to use right now?",
           acceptedAnswer: {
             "@type": "Answer",
-            text: "Yes. LiveIt is currently in open beta — you can upload your videos and start streaming 24/7 to YouTube for free today.",
+            text: "Yes. PermaRelay is currently in open beta — you can upload your videos and start streaming 24/7 to YouTube for free today.",
           },
         },
         {

@@ -87,7 +87,7 @@ function SignInContent() {
             Welcome back
           </h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
-            Sign in to access your LiveIt broadcast studio.
+            Sign in to access your PermaRelay broadcast studio.
           </p>
         </div>
 

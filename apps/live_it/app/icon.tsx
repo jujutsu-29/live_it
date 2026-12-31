@@ -20,16 +20,14 @@ export default function Icon() {
           backgroundColor: "#09090b",
           borderRadius: "7px",
           border: "2px solid #f43f5e",
+          fontFamily: "sans-serif",
+          fontSize: "15px",
+          fontWeight: 800,
+          letterSpacing: "-0.04em",
         }}
       >
-        <div
-          style={{
-            width: "12px",
-            height: "12px",
-            borderRadius: "9999px",
-            backgroundColor: "#f43f5e",
-          }}
-        />
+        <span style={{ color: "#fafafa" }}>P</span>
+        <span style={{ color: "#f43f5e" }}>R</span>
       </div>
     ),
     {

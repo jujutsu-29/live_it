@@ -1,6 +1,6 @@
 # Release & Branching Workflow
 
-This guide documents how changes move from development to production in `jujutsu-29/live_it`.
+This guide documents how changes move from development to production for **PermaRelay** (`https://permarelay.co.in`) in `jujutsu-29/live_it`.
 
 ## Branches
 
@@ -64,7 +64,13 @@ Unshipped features stay hidden in production via [`apps/live_it/lib/features.ts`
    - Value: `staging`
    - Scope: **Preview** -> select git branch **`staging`** only.
    - Leave `NEXT_PUBLIC_APP_ENV` unset (or set to `production`) for the **Production** environment.
-3. **Custom Staging Domain (optional)**: In **Settings -> Domains**, add a domain such as `staging.yourdomain.com` and assign it to the `staging` git branch.
+3. **Canonical Domain & `NEXT_PUBLIC_SITE_URL`**:
+   - Set `NEXT_PUBLIC_SITE_URL="https://permarelay.co.in"` for both Production and Staging environments (or assign a custom staging domain such as `staging.permarelay.co.in` to the `staging` git branch if desired).
+   - Ensure Google Cloud Console OAuth **Authorized Redirect URIs** include:
+     - `https://permarelay.co.in/api/auth/callback/google`
+     - `https://permarelay.co.in/api/oauth/youtube/callback`
+     - `http://localhost:3000/api/auth/callback/google`
+     - `http://localhost:3000/api/oauth/youtube/callback`
 
 ## Recommended Branch Protection
 

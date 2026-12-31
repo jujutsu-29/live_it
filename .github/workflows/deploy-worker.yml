@@ -1,0 +1,147 @@
+name: Deploy Worker
+
+on:
+  push:
+    branches:
+      - staging
+    paths:
+      - "apps/worker/**"
+      - "packages/db/**"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target deployment environment"
+        type: choice
+        required: true
+        default: staging
+        options:
+          - staging
+          - production
+      rollback_ref:
+        description: "Optional git SHA or ref to roll back to (leave empty for normal deploy)"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-worker-${{ inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy worker (${{ inputs.environment || 'staging' }})
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'staging' }}
+
+    steps:
+      - name: Check deployment secrets
+        id: check_secrets
+        env:
+          LIGHTSAIL_HOST: ${{ secrets.LIGHTSAIL_HOST }}
+          LIGHTSAIL_USER: ${{ secrets.LIGHTSAIL_USER }}
+          LIGHTSAIL_SSH_KEY: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          WORKER_HEALTH_URL: ${{ secrets.WORKER_HEALTH_URL }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [ -z "${LIGHTSAIL_HOST}" ] && missing+=("LIGHTSAIL_HOST")
+          [ -z "${LIGHTSAIL_USER}" ] && missing+=("LIGHTSAIL_USER")
+          [ -z "${LIGHTSAIL_SSH_KEY}" ] && missing+=("LIGHTSAIL_SSH_KEY")
+          [ -z "${WORKER_HEALTH_URL}" ] && missing+=("WORKER_HEALTH_URL")
+
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::notice::Skipping worker deployment: missing GitHub Secrets (${missing[*]}). Configure these secrets to enable automated Lightsail deployments."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+
+      - name: Configure SSH access
+        if: steps.check_secrets.outputs.configured == 'true'
+        env:
+          LIGHTSAIL_HOST: ${{ secrets.LIGHTSAIL_HOST }}
+          LIGHTSAIL_SSH_KEY: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$LIGHTSAIL_SSH_KEY" > "$HOME/.ssh/lightsail_deploy_key"
+          chmod 600 "$HOME/.ssh/lightsail_deploy_key"
+          ssh-keyscan -H "$LIGHTSAIL_HOST" >> "$HOME/.ssh/known_hosts" 2>/dev/null
+
+      - name: Run deploy or rollback on Lightsail
+        if: steps.check_secrets.outputs.configured == 'true'
+        env:
+          LIGHTSAIL_HOST: ${{ secrets.LIGHTSAIL_HOST }}
+          LIGHTSAIL_USER: ${{ secrets.LIGHTSAIL_USER }}
+          LIGHTSAIL_APP_DIR: ${{ vars.LIGHTSAIL_APP_DIR || '/opt/permarelay' }}
+          TARGET_ENV: ${{ inputs.environment || 'staging' }}
+          ROLLBACK_REF: ${{ inputs.rollback_ref || '' }}
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          SSH_OPTS="-i $HOME/.ssh/lightsail_deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes"
+
+          if [ -n "$ROLLBACK_REF" ]; then
+            echo "Running worker rollback to ref '${ROLLBACK_REF}' on ${TARGET_ENV}..."
+            ssh $SSH_OPTS "${LIGHTSAIL_USER}@${LIGHTSAIL_HOST}" \
+              "cd '${LIGHTSAIL_APP_DIR}' && bash scripts/rollback-worker.sh '${ROLLBACK_REF}'"
+          else
+            if [ "$EVENT_NAME" = "push" ]; then
+              TARGET_REF="$GITHUB_SHA"
+            elif [ "$TARGET_ENV" = "production" ]; then
+              TARGET_REF="master"
+            else
+              TARGET_REF="staging"
+            fi
+
+            echo "Deploying worker ref '${TARGET_REF}' to ${TARGET_ENV}..."
+            ssh $SSH_OPTS "${LIGHTSAIL_USER}@${LIGHTSAIL_HOST}" \
+              "cd '${LIGHTSAIL_APP_DIR}' && bash scripts/deploy-worker.sh '${TARGET_REF}'"
+          fi
+
+      - name: Verify worker health and auto-rollback on failure
+        if: steps.check_secrets.outputs.configured == 'true'
+        env:
+          LIGHTSAIL_HOST: ${{ secrets.LIGHTSAIL_HOST }}
+          LIGHTSAIL_USER: ${{ secrets.LIGHTSAIL_USER }}
+          LIGHTSAIL_APP_DIR: ${{ vars.LIGHTSAIL_APP_DIR || '/opt/permarelay' }}
+          WORKER_HEALTH_URL: ${{ secrets.WORKER_HEALTH_URL }}
+          ROLLBACK_REF: ${{ inputs.rollback_ref || '' }}
+        run: |
+          set -euo pipefail
+
+          SSH_OPTS="-i $HOME/.ssh/lightsail_deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes"
+          HEALTH_OK=false
+
+          for attempt in $(seq 1 10); do
+            HTTP_CODE=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 5 "$WORKER_HEALTH_URL" || echo "000")
+            if [ "$HTTP_CODE" = "200" ]; then
+              echo "Health check passed (HTTP 200) on attempt ${attempt}."
+              HEALTH_OK=true
+              break
+            fi
+            echo "Health check attempt ${attempt}/10 returned HTTP ${HTTP_CODE}; retrying in 3s..."
+            sleep 3
+          done
+
+          if [ "$HEALTH_OK" != "true" ]; then
+            echo "::error::Worker external health check (${WORKER_HEALTH_URL}) failed to return HTTP 200."
+            if [ -z "$ROLLBACK_REF" ]; then
+              echo "Triggering automatic rollback to previous good SHA on Lightsail..."
+              ssh $SSH_OPTS "${LIGHTSAIL_USER}@${LIGHTSAIL_HOST}" \
+                "cd '${LIGHTSAIL_APP_DIR}' && bash scripts/rollback-worker.sh"
+            fi
+            exit 1
+          fi
+
+      - name: Clean up SSH key
+        if: always()
+        run: |
+          rm -f "$HOME/.ssh/lightsail_deploy_key"

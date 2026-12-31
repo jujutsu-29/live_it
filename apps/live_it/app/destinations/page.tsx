@@ -1,0 +1,680 @@
+"use client"
+
+import { useCallback, useEffect, useMemo, useState } from "react"
+import {
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Globe,
+  KeyRound,
+  Layers,
+  Lock,
+  Plus,
+  Radio,
+  Server,
+  ShieldCheck,
+  Trash2,
+  Tv,
+  Zap,
+} from "lucide-react"
+import { AppShell } from "@/components/app-shell"
+import { AuthGuard } from "@/components/auth-guard"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
+import { useToast } from "@/hooks/use-toast"
+import { cn } from "@/lib/utils"
+
+type DestinationPlatform =
+  | "youtube"
+  | "twitch"
+  | "kick"
+  | "facebook"
+  | "linkedin"
+  | "custom_rtmp"
+
+interface Destination {
+  id: string
+  platform: DestinationPlatform
+  label: string
+  rtmpUrl: string
+  isEnabled: boolean
+  hasKey: boolean
+  maskedKey: string | null
+  lastConnectedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+interface PlatformMeta {
+  id: DestinationPlatform
+  name: string
+  shortName: string
+  defaultRtmpUrl: string
+  placeholderLabel: string
+  badgeClass: string
+  dotClass: string
+}
+
+const PLATFORMS: PlatformMeta[] = [
+  {
+    id: "youtube",
+    name: "YouTube Live",
+    shortName: "YouTube",
+    defaultRtmpUrl: "rtmps://a.rtmps.youtube.com/live2",
+    placeholderLabel: "YouTube Main Channel",
+    badgeClass: "border-red-500/30 bg-red-500/10 text-red-400",
+    dotClass: "bg-red-500",
+  },
+  {
+    id: "twitch",
+    name: "Twitch",
+    shortName: "Twitch",
+    defaultRtmpUrl: "rtmps://live.twitch.tv/app",
+    placeholderLabel: "Twitch Primary",
+    badgeClass: "border-purple-500/30 bg-purple-500/10 text-purple-400",
+    dotClass: "bg-purple-500",
+  },
+  {
+    id: "kick",
+    name: "Kick",
+    shortName: "Kick",
+    defaultRtmpUrl: "rtmps://fa723fc1b171.global-contribute.live-video.net/app",
+    placeholderLabel: "Kick Live",
+    badgeClass: "border-emerald-500/30 bg-emerald-500/10 text-emerald-400",
+    dotClass: "bg-emerald-500",
+  },
+  {
+    id: "facebook",
+    name: "Facebook Live",
+    shortName: "Facebook",
+    defaultRtmpUrl: "rtmps://live-api-s.facebook.com:443/rtmp",
+    placeholderLabel: "Facebook Page",
+    badgeClass: "border-blue-500/30 bg-blue-500/10 text-blue-400",
+    dotClass: "bg-blue-500",
+  },
+  {
+    id: "linkedin",
+    name: "LinkedIn Live",
+    shortName: "LinkedIn",
+    defaultRtmpUrl: "rtmps://1-rtmp.prod.linkedin.com:1935/live",
+    placeholderLabel: "LinkedIn Company Live",
+    badgeClass: "border-sky-500/30 bg-sky-500/10 text-sky-400",
+    dotClass: "bg-sky-500",
+  },
+  {
+    id: "custom_rtmp",
+    name: "Custom RTMP",
+    shortName: "Custom RTMP",
+    defaultRtmpUrl: "",
+    placeholderLabel: "Custom Ingest Server",
+    badgeClass: "border-amber-500/30 bg-amber-500/10 text-amber-400",
+    dotClass: "bg-amber-500",
+  },
+]
+
+const PLATFORM_MAP = new Map<DestinationPlatform, PlatformMeta>(
+  PLATFORMS.map((p) => [p.id, p]),
+)
+
+function formatTimestamp(iso: string | null): string {
+  if (!iso) return "Never connected"
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return "Never connected"
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+}
+
+export default function DestinationsPage() {
+  const { toast } = useToast()
+  const [destinations, setDestinations] = useState<Destination[]>([])
+  const [loading, setLoading] = useState(true)
+  const [submitting, setSubmitting] = useState(false)
+  const [togglingId, setTogglingId] = useState<string | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<Destination | null>(null)
+  const [deleting, setDeleting] = useState(false)
+
+  // Form state
+  const [platform, setPlatform] = useState<DestinationPlatform>("youtube")
+  const [label, setLabel] = useState("")
+  const [rtmpUrl, setRtmpUrl] = useState(PLATFORM_MAP.get("youtube")!.defaultRtmpUrl)
+  const [streamKey, setStreamKey] = useState("")
+  const [showKey, setShowKey] = useState(false)
+
+  const selectedMeta = useMemo(
+    () => PLATFORM_MAP.get(platform) ?? PLATFORMS[0],
+    [platform],
+  )
+
+  const activeCount = useMemo(
+    () => destinations.filter((d) => d.isEnabled).length,
+    [destinations],
+  )
+
+  const loadDestinations = useCallback(async () => {
+    try {
+      const res = await fetch("/api/destinations")
+      if (!res.ok) throw new Error("Failed to load destinations")
+      const data = await res.json()
+      setDestinations(Array.isArray(data.destinations) ? data.destinations : [])
+    } catch (err) {
+      toast({
+        title: "Could not load destinations",
+        description: err instanceof Error ? err.message : undefined,
+        variant: "destructive",
+      })
+    } finally {
+      setLoading(false)
+    }
+  }, [toast])
+
+  useEffect(() => {
+    void loadDestinations()
+  }, [loadDestinations])
+
+  function handlePlatformChange(next: DestinationPlatform) {
+    setPlatform(next)
+    const meta = PLATFORM_MAP.get(next)
+    setRtmpUrl(meta?.defaultRtmpUrl ?? "")
+  }
+
+  async function handleAddDestination(e: React.FormEvent) {
+    e.preventDefault()
+    if (!label.trim() || !rtmpUrl.trim() || !streamKey.trim()) return
+    setSubmitting(true)
+    try {
+      const res = await fetch("/api/destinations", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          platform,
+          label: label.trim(),
+          rtmpUrl: rtmpUrl.trim(),
+          streamKey: streamKey.trim(),
+          isEnabled: true,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error ?? "Failed to save destination")
+
+      setDestinations((prev) => [data.destination, ...prev])
+      setLabel("")
+      setStreamKey("")
+      setShowKey(false)
+      toast({
+        title: "Destination added",
+        description: `${data.destination.label} is armed for multistreaming.`,
+      })
+    } catch (err) {
+      toast({
+        title: "Unable to add destination",
+        description: err instanceof Error ? err.message : undefined,
+        variant: "destructive",
+      })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleToggle(dest: Destination, nextEnabled: boolean) {
+    setTogglingId(dest.id)
+    setDestinations((prev) =>
+      prev.map((item) =>
+        item.id === dest.id ? { ...item, isEnabled: nextEnabled } : item,
+      ),
+    )
+    try {
+      const res = await fetch(`/api/destinations/${dest.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ isEnabled: nextEnabled }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error ?? "Failed to update destination")
+      setDestinations((prev) =>
+        prev.map((item) => (item.id === dest.id ? data.destination : item)),
+      )
+    } catch (err) {
+      // Revert optimistic toggle
+      setDestinations((prev) =>
+        prev.map((item) =>
+          item.id === dest.id ? { ...item, isEnabled: dest.isEnabled } : item,
+        ),
+      )
+      toast({
+        title: "Could not update destination",
+        description: err instanceof Error ? err.message : undefined,
+        variant: "destructive",
+      })
+    } finally {
+      setTogglingId(null)
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return
+    setDeleting(true)
+    try {
+      const res = await fetch(`/api/destinations/${deleteTarget.id}`, {
+        method: "DELETE",
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error ?? "Failed to delete destination")
+      setDestinations((prev) => prev.filter((item) => item.id !== deleteTarget.id))
+      toast({
+        title: "Destination removed",
+        description: `${deleteTarget.label} and its encrypted key were deleted.`,
+      })
+      setDeleteTarget(null)
+    } catch (err) {
+      toast({
+        title: "Could not delete destination",
+        description: err instanceof Error ? err.message : undefined,
+        variant: "destructive",
+      })
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  return (
+    <AuthGuard>
+      <AppShell
+        title="Destinations"
+        description="Fan out a single cloud encode to YouTube, Twitch, Kick, Facebook, LinkedIn, or custom RTMP servers."
+        headerActions={
+          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary/70 px-3 py-1 font-mono text-[11px]">
+            <span
+              className={cn(
+                "h-1.5 w-1.5 rounded-full",
+                activeCount > 0 ? "bg-emerald-500" : "bg-muted-foreground/50",
+              )}
+            />
+            <span className="text-foreground font-semibold">{activeCount}</span>
+            <span className="text-muted-foreground">
+              {activeCount === 1 ? "destination armed" : "destinations armed"}
+            </span>
+          </div>
+        }
+      >
+        <div className="space-y-6">
+          {/* Multistream Status Banner */}
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Card className="border-border bg-card">
+              <CardContent className="flex items-center justify-between p-4">
+                <div className="space-y-1">
+                  <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                    Active Multistream
+                  </p>
+                  <p className="text-2xl font-semibold tracking-tight text-foreground">
+                    {activeCount}
+                    <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                      / {destinations.length} configured
+                    </span>
+                  </p>
+                </div>
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-primary/30 bg-primary/10 text-primary">
+                  <Layers className="h-5 w-5" />
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-border bg-card">
+              <CardContent className="flex items-center justify-between p-4">
+                <div className="space-y-1">
+                  <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                    Relay Architecture
+                  </p>
+                  <p className="text-sm font-medium text-foreground">
+                    1× Cloud Encode → {Math.max(activeCount, 1)}× RTMP
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Fault-isolated FFmpeg tee muxer
+                  </p>
+                </div>
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-secondary/70 text-foreground">
+                  <Zap className="h-5 w-5" />
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-border bg-card">
+              <CardContent className="flex items-center justify-between p-4">
+                <div className="space-y-1">
+                  <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                    Key Vault
+                  </p>
+                  <p className="text-sm font-medium text-foreground">AES-256-GCM Encrypted</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Keys never returned to the browser
+                  </p>
+                </div>
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+                  <ShieldCheck className="h-5 w-5" />
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,410px)_1fr]">
+            {/* Add Destination Form */}
+            <Card className="h-fit border-border bg-card">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Plus className="h-4 w-4 text-primary" />
+                  Add Stream Destination
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Select a platform to auto-fill its RTMPS ingest endpoint, then paste your stream key.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={handleAddDestination} className="space-y-4">
+                  <div className="space-y-2">
+                    <Label className="text-xs">Platform</Label>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      {PLATFORMS.map((item) => {
+                        const selected = platform === item.id
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => handlePlatformChange(item.id)}
+                            className={cn(
+                              "flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors",
+                              selected
+                                ? "border-primary bg-primary/10 text-foreground"
+                                : "border-border bg-background/60 text-muted-foreground hover:border-border/80 hover:bg-secondary/60 hover:text-foreground",
+                            )}
+                          >
+                            <span className={cn("h-2 w-2 shrink-0 rounded-full", item.dotClass)} />
+                            <span className="truncate">{item.shortName}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="dest-label" className="text-xs">
+                      Channel Label
+                    </Label>
+                    <Input
+                      id="dest-label"
+                      value={label}
+                      maxLength={100}
+                      onChange={(e) => setLabel(e.target.value)}
+                      placeholder={selectedMeta.placeholderLabel}
+                      className="bg-background"
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="dest-rtmp" className="text-xs">
+                        RTMP / RTMPS Ingest URL
+                      </Label>
+                      {selectedMeta.defaultRtmpUrl && (
+                        <span className="font-mono text-[10px] text-muted-foreground">
+                          Auto-filled
+                        </span>
+                      )}
+                    </div>
+                    <Input
+                      id="dest-rtmp"
+                      value={rtmpUrl}
+                      maxLength={500}
+                      onChange={(e) => setRtmpUrl(e.target.value)}
+                      placeholder="rtmps://ingest.example.com/live"
+                      className="bg-background font-mono text-xs"
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="dest-key" className="text-xs">
+                      Stream Key
+                    </Label>
+                    <div className="relative">
+                      <Input
+                        id="dest-key"
+                        type={showKey ? "text" : "password"}
+                        value={streamKey}
+                        maxLength={300}
+                        onChange={(e) => setStreamKey(e.target.value)}
+                        placeholder="Paste secret stream key"
+                        className="bg-background pr-10 font-mono text-xs"
+                        autoComplete="off"
+                        required
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="absolute right-1 top-1/2 h-7 w-7 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                        onClick={() => setShowKey((prev) => !prev)}
+                        aria-label={showKey ? "Hide stream key" : "Show stream key"}
+                      >
+                        {showKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      </Button>
+                    </div>
+                    <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <Lock className="h-3 w-3 shrink-0 text-emerald-400" />
+                      Encrypted on the server before storage; never displayed again.
+                    </p>
+                  </div>
+
+                  <Button
+                    type="submit"
+                    className="w-full gap-2"
+                    disabled={submitting || !label.trim() || !rtmpUrl.trim() || !streamKey.trim()}
+                  >
+                    <Radio className="h-4 w-4" />
+                    {submitting ? "Encrypting & Saving…" : `Add ${selectedMeta.shortName} Destination`}
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
+
+            {/* Configured Destinations List */}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold text-foreground">
+                    Configured Channels
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Toggle channels on or off to control where your next multistream fans out.
+                  </p>
+                </div>
+                <Badge variant="secondary" className="font-mono text-[11px]">
+                  {activeCount} ON · {destinations.length - activeCount} OFF
+                </Badge>
+              </div>
+
+              {loading && (
+                <Card className="border-border bg-card">
+                  <CardContent className="py-12 text-center text-xs text-muted-foreground">
+                    Loading stream destinations…
+                  </CardContent>
+                </Card>
+              )}
+
+              {!loading && destinations.length === 0 && (
+                <Card className="border-dashed border-border bg-card/50">
+                  <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-full border border-border bg-secondary/60 text-muted-foreground">
+                      <Tv className="h-6 w-6" />
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-sm font-medium text-foreground">
+                        No stream destinations yet
+                      </p>
+                      <p className="max-w-sm text-xs text-muted-foreground">
+                        Add YouTube, Twitch, Kick, Facebook, LinkedIn, or any custom RTMP endpoint to broadcast everywhere from a single cloud relay.
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              <div className="space-y-3">
+                {destinations.map((dest) => {
+                  const meta = PLATFORM_MAP.get(dest.platform) ?? PLATFORMS[PLATFORMS.length - 1]
+                  return (
+                    <Card
+                      key={dest.id}
+                      className={cn(
+                        "border-border bg-card transition-colors",
+                        dest.isEnabled
+                          ? "border-border hover:border-primary/40"
+                          : "opacity-70",
+                      )}
+                    >
+                      <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0 flex-1 space-y-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={cn("h-2 w-2 shrink-0 rounded-full", meta.dotClass)}
+                            />
+                            <span className="truncate text-sm font-semibold text-foreground">
+                              {dest.label}
+                            </span>
+                            <Badge
+                              variant="outline"
+                              className={cn(
+                                "font-mono text-[10px] uppercase tracking-wider",
+                                meta.badgeClass,
+                              )}
+                            >
+                              {meta.shortName}
+                            </Badge>
+                            {dest.isEnabled ? (
+                              <Badge
+                                variant="outline"
+                                className="border-emerald-500/30 bg-emerald-500/10 font-mono text-[10px] uppercase text-emerald-400"
+                              >
+                                Armed
+                              </Badge>
+                            ) : (
+                              <Badge
+                                variant="secondary"
+                                className="font-mono text-[10px] uppercase text-muted-foreground"
+                              >
+                                Paused
+                              </Badge>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                            <span className="flex min-w-0 items-center gap-1.5 font-mono text-[11px]">
+                              {dest.platform === "custom_rtmp" ? (
+                                <Server className="h-3.5 w-3.5 shrink-0" />
+                              ) : (
+                                <Globe className="h-3.5 w-3.5 shrink-0" />
+                              )}
+                              <span className="truncate">{dest.rtmpUrl}</span>
+                            </span>
+                            <span className="flex items-center gap-1 font-mono text-[11px]">
+                              <KeyRound className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                              {dest.hasKey ? dest.maskedKey : "No key"}
+                            </span>
+                            <span className="flex items-center gap-1 text-[11px]">
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                              {formatTimestamp(dest.lastConnectedAt)}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center justify-end gap-3 border-t border-border/60 pt-3 sm:border-t-0 sm:pt-0">
+                          <div className="flex items-center gap-2">
+                            <Label
+                              htmlFor={`switch-${dest.id}`}
+                              className="cursor-pointer font-mono text-[11px] text-muted-foreground"
+                            >
+                              {dest.isEnabled ? "Enabled" : "Disabled"}
+                            </Label>
+                            <Switch
+                              id={`switch-${dest.id}`}
+                              checked={dest.isEnabled}
+                              disabled={togglingId === dest.id}
+                              onCheckedChange={(checked) => void handleToggle(dest, checked)}
+                              aria-label={`Toggle ${dest.label}`}
+                            />
+                          </div>
+
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="outline"
+                            className="h-8 w-8 bg-transparent text-muted-foreground hover:border-destructive/50 hover:text-destructive"
+                            aria-label={`Delete ${dest.label}`}
+                            onClick={() => setDeleteTarget(dest)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Delete Confirmation Dialog */}
+        <AlertDialog
+          open={Boolean(deleteTarget)}
+          onOpenChange={(open) => {
+            if (!open && !deleting) setDeleteTarget(null)
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete stream destination?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This will permanently remove{" "}
+                <span className="font-medium text-foreground">
+                  {deleteTarget?.label}
+                </span>{" "}
+                and its encrypted stream key. Future multistreams will no longer fan out to this channel.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={(e) => {
+                  e.preventDefault()
+                  void handleConfirmDelete()
+                }}
+                disabled={deleting}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              >
+                {deleting ? "Deleting…" : "Delete destination"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </AppShell>
+    </AuthGuard>
+  )
+}

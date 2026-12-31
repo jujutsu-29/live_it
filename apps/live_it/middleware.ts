@@ -9,6 +9,8 @@ const GATED_PAGE_ROUTES: Array<{ prefix: string; flag: FeatureFlag }> = [
   { prefix: "/forgot-password", flag: "forgotPassword" },
   { prefix: "/playlists", flag: "playlists" },
   { prefix: "/obs-relay", flag: "obsRelay" },
+  { prefix: "/destinations", flag: "destinations" },
+  { prefix: "/recordings", flag: "recordings" },
 ]
 
 const GATED_API_ROUTES: Array<{ prefix: string; flag: FeatureFlag; exact?: boolean }> = [
@@ -21,6 +23,8 @@ const GATED_API_ROUTES: Array<{ prefix: string; flag: FeatureFlag; exact?: boole
   { prefix: "/api/videos", flag: "legacyVideoList" },
   { prefix: "/api/playlists", flag: "playlists" },
   { prefix: "/api/ingest", flag: "obsRelay" },
+  { prefix: "/api/destinations", flag: "destinations" },
+  { prefix: "/api/recordings", flag: "recordings" },
 ]
 
 function matchesRoute(pathname: string, prefix: string, exact = false): boolean {
@@ -64,5 +68,9 @@ export const config = {
     "/api/playlists/:path*",
     "/obs-relay/:path*",
     "/api/ingest/:path*",
+    "/destinations/:path*",
+    "/api/destinations/:path*",
+    "/recordings/:path*",
+    "/api/recordings/:path*",
   ],
 }

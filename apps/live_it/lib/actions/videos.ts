@@ -17,10 +17,12 @@ export async function fetchVideos(userId: string) {
       title: true,
       thumbnail: true,
       duration: true,
+      size: true,
       url: true,
       addedDate: true,
       description: true,
       status: true,
+      live_startedAt: true,
     },
   });
 }

@@ -1,14 +1,29 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Navigation } from "@/components/navigation"
-import { AuthGuard } from "@/components/auth-guard"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Calendar, Clock, Users, TrendingUp, Video, Play, CheckCircle, XCircle, AlertCircle } from "lucide-react"
 import Link from "next/link"
+import {
+  AlertCircle,
+  Calendar,
+  CheckCircle,
+  Clock,
+  Info,
+  KeyRound,
+  Library,
+  Play,
+  Radio,
+  TrendingUp,
+  Users,
+  Video,
+  XCircle,
+} from "lucide-react"
+import { AppShell } from "@/components/app-shell"
+import { AuthGuard } from "@/components/auth-guard"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 interface BookingSlot {
   id: string
@@ -40,9 +55,8 @@ export default function DashboardPage() {
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
-    // Mock data loading
     const loadDashboardData = async () => {
-      await new Promise((resolve) => setTimeout(resolve, 1000))
+      await new Promise((resolve) => setTimeout(resolve, 400))
 
       setStats({
         totalBookings: 24,
@@ -103,318 +117,225 @@ export default function DashboardPage() {
       setIsLoading(false)
     }
 
-    loadDashboardData()
+    void loadDashboardData()
   }, [])
 
   const getStatusIcon = (status: BookingSlot["status"]) => {
     switch (status) {
       case "upcoming":
-        return <Clock className="h-4 w-4" />
+        return <Clock className="h-3.5 w-3.5" />
       case "completed":
-        return <CheckCircle className="h-4 w-4" />
+        return <CheckCircle className="h-3.5 w-3.5" />
       case "cancelled":
-        return <XCircle className="h-4 w-4" />
+        return <XCircle className="h-3.5 w-3.5" />
       case "live":
-        return <Play className="h-4 w-4" />
+        return <Radio className="h-3.5 w-3.5" />
       default:
-        return <AlertCircle className="h-4 w-4" />
+        return <AlertCircle className="h-3.5 w-3.5" />
     }
   }
 
   const getStatusColor = (status: BookingSlot["status"]) => {
     switch (status) {
       case "upcoming":
-        return "bg-blue-500/10 text-blue-500 border-blue-500/20"
+        return "border-sky-500/30 bg-sky-500/10 text-sky-400"
       case "completed":
-        return "bg-green-500/10 text-green-500 border-green-500/20"
+        return "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
       case "cancelled":
-        return "bg-red-500/10 text-red-500 border-red-500/20"
+        return "border-rose-500/30 bg-rose-500/10 text-rose-400"
       case "live":
-        return "bg-primary/10 text-primary border-primary/20"
+        return "border-primary/40 bg-primary/15 text-primary"
       default:
-        return "bg-muted text-muted-foreground"
+        return "border-border bg-secondary text-muted-foreground"
     }
   }
 
-  if (isLoading) {
-    return (
-      <AuthGuard>
-        <div className="min-h-screen bg-background">
-          <Navigation />
-          <div className="flex items-center justify-center h-96">
-            <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
+  const renderBookingRows = (items: BookingSlot[]) => {
+    if (items.length === 0) {
+      return (
+        <div className="rounded-lg border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
+          No sessions in this view.
+        </div>
+      )
+    }
+
+    return items.map((booking) => (
+      <div
+        key={booking.id}
+        className="flex flex-col gap-3 rounded-lg border border-border bg-background/60 p-4 transition-colors hover:border-border/80 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+          <Badge variant="outline" className={`w-fit gap-1.5 font-mono text-[10px] uppercase tracking-wider ${getStatusColor(booking.status)}`}>
+            {getStatusIcon(booking.status)}
+            {booking.status}
+          </Badge>
+          <div>
+            <h3 className="text-sm font-medium text-foreground">{booking.title}</h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {new Date(booking.date).toLocaleDateString(undefined, {
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              })}{" "}
+              at {booking.time} · <span className="font-mono">{booking.duration}m</span>
+              {booking.viewers ? ` · ${booking.viewers.toLocaleString()} viewers` : ""}
+            </p>
           </div>
         </div>
-      </AuthGuard>
-    )
+        <div className="flex items-center gap-2">
+          {booking.youtubeUrl && (
+            <Button variant="outline" size="sm" asChild className="h-8 bg-transparent">
+              <a href={booking.youtubeUrl} target="_blank" rel="noopener noreferrer">
+                <Video className="mr-1.5 h-3.5 w-3.5" />
+                Watch
+              </a>
+            </Button>
+          )}
+          {booking.status === "upcoming" && (
+            <Button asChild size="sm" className="h-8">
+              <Link href="/video-library">
+                <Play className="mr-1.5 h-3.5 w-3.5" />
+                Open Library
+              </Link>
+            </Button>
+          )}
+        </div>
+      </div>
+    ))
   }
 
   return (
     <AuthGuard>
-      <div className="min-h-screen bg-background transition-colors duration-300">
-        <Navigation />
-
-        <main className="container mx-auto px-4 py-8 animate-fade-in">
-          <div className="mb-8 animate-slide-up">
-            <h1 className="text-3xl font-bold text-foreground mb-2">Dashboard</h1>
-            <p className="text-muted-foreground">Welcome back! Here's an overview of your streaming activity.</p>
+      <AppShell
+        title="Dashboard"
+        description="Overview of your LiveIt broadcast workspace and activity."
+        headerActions={
+          <Button asChild size="sm" className="h-8 gap-1.5">
+            <Link href="/video-library">
+              <Library className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Video Library</span>
+            </Link>
+          </Button>
+        }
+      >
+        <div className="space-y-6">
+          {/* Transparent Beta Notice */}
+          <div className="flex items-center gap-3 rounded-xl border border-border bg-card/80 px-4 py-3 text-xs text-muted-foreground">
+            <Info className="h-4 w-4 shrink-0 text-primary" />
+            <p>
+              <span className="font-medium text-foreground">Sample Preview Data:</span> Live telemetry
+              and real-time booking metrics are tracked in issue{" "}
+              <span className="font-mono text-foreground">#12</span>. Launch live streams from your{" "}
+              <Link href="/video-library" className="font-medium text-primary hover:underline">
+                Video Library
+              </Link>
+              .
+            </p>
           </div>
 
-          <Card className="mb-8 hover-lift animate-scale-in">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Video className="h-5 w-5 text-primary" />
-                About StreamLive
-              </CardTitle>
-              <CardDescription>Learn more about our platform and features</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="aspect-video bg-muted rounded-lg flex items-center justify-center relative overflow-hidden">
-                <video className="w-full h-full object-cover rounded-lg" controls poster="/streamlive-brand-video-thumbnail.jpg">
-                  <source src="/placeholder-video.mp4" type="video/mp4" />
-                  Your browser does not support the video tag.
-                </video>
-                <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent pointer-events-none" />
-              </div>
-              <p className="text-sm text-muted-foreground mt-4">
-                Discover how StreamLive revolutionizes live streaming with professional booking, seamless YouTube
-                integration, and powerful analytics.
-              </p>
-            </CardContent>
-          </Card>
-
-          {/* Stats Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-            <Card className="hover-lift animate-stagger">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Total Bookings</CardTitle>
-                <Calendar className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stats.totalBookings}</div>
-                <p className="text-xs text-muted-foreground">+12% from last month</p>
-              </CardContent>
-            </Card>
-
-            <Card className="hover-lift animate-stagger">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Upcoming Streams</CardTitle>
-                <Clock className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stats.upcomingStreams}</div>
-                <p className="text-xs text-muted-foreground">Next stream in 2 days</p>
-              </CardContent>
-            </Card>
-
-            <Card className="hover-lift animate-stagger">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Total Viewers</CardTitle>
-                <Users className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stats.totalViewers.toLocaleString()}</div>
-                <p className="text-xs text-muted-foreground">+23% from last month</p>
-              </CardContent>
-            </Card>
-
-            <Card className="hover-lift animate-stagger">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Revenue</CardTitle>
-                <TrendingUp className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">${stats.totalRevenue}</div>
-                <p className="text-xs text-muted-foreground">+18% from last month</p>
-              </CardContent>
-            </Card>
+          {/* KPI Grid */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { label: "Total Sessions", value: stats.totalBookings, sub: "Historical preview", icon: Calendar },
+              { label: "Upcoming Streams", value: stats.upcomingStreams, sub: "Scheduled queue", icon: Clock },
+              { label: "Total Viewers", value: stats.totalViewers.toLocaleString(), sub: "Sample reach", icon: Users },
+              { label: "Revenue", value: `$${stats.totalRevenue.toLocaleString()}`, sub: "Sample estimate", icon: TrendingUp },
+            ].map((item) => {
+              const Icon = item.icon
+              return (
+                <div key={item.label} className="rounded-xl border border-border bg-card p-5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                      {item.label}
+                    </span>
+                    <Icon className="h-4 w-4 text-muted-foreground" />
+                  </div>
+                  {isLoading ? (
+                    <Skeleton className="mt-3 h-7 w-20" />
+                  ) : (
+                    <div className="mt-2.5 font-mono text-2xl font-semibold tabular-nums text-foreground">
+                      {item.value}
+                    </div>
+                  )}
+                  <p className="mt-1 text-xs text-muted-foreground">{item.sub}</p>
+                </div>
+              )
+            })}
           </div>
 
           {/* Quick Actions */}
-          <Card className="mb-8 hover-lift animate-slide-up">
+          <Card className="border-border bg-card">
             <CardHeader>
-              <CardTitle>Quick Actions</CardTitle>
-              <CardDescription>Get started with your next stream</CardDescription>
+              <CardTitle className="text-base">Quick Actions</CardTitle>
+              <CardDescription>Jump directly to core LiveIt broadcast workflows.</CardDescription>
             </CardHeader>
-            <CardContent>
-              <div className="flex flex-col sm:flex-row gap-4">
+            <CardContent className="flex flex-wrap gap-3">
+              <Button asChild size="sm">
+                <Link href="/video-library">
+                  <Library className="mr-2 h-4 w-4" />
+                  Go to Video Library
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="sm" className="bg-transparent">
+                <Link href="/profile">
+                  <KeyRound className="mr-2 h-4 w-4" />
+                  Configure Stream Key
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="sm" className="bg-transparent">
                 <Link href="/schedule">
-                  <Button className="w-full sm:w-auto hover-lift">
-                    <Calendar className="h-4 w-4 mr-2" />
-                    Book New Slot
-                  </Button>
+                  <Calendar className="mr-2 h-4 w-4" />
+                  Open Schedule
                 </Link>
-                <Link href="/studio">
-                  <Button variant="outline" className="w-full sm:w-auto bg-transparent hover-lift">
-                    <Video className="h-4 w-4 mr-2" />
-                    Go to Studio
-                  </Button>
-                </Link>
-              </div>
+              </Button>
             </CardContent>
           </Card>
 
-          {/* Bookings History */}
-          <Card className="hover-lift animate-slide-up">
-            <CardHeader>
-              <CardTitle>Booking History</CardTitle>
-              <CardDescription>Your recent and upcoming streaming sessions</CardDescription>
+          {/* Activity History */}
+          <Card className="border-border bg-card">
+            <CardHeader className="flex flex-row items-center justify-between gap-4">
+              <div>
+                <CardTitle className="text-base">Broadcast History</CardTitle>
+                <CardDescription>Recent and upcoming streaming sessions.</CardDescription>
+              </div>
+              <Badge variant="outline" className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                Preview
+              </Badge>
             </CardHeader>
             <CardContent>
-              <Tabs defaultValue="all" className="w-full">
-                <TabsList className="grid w-full grid-cols-4">
-                  <TabsTrigger value="all">All</TabsTrigger>
-                  <TabsTrigger value="upcoming">Upcoming</TabsTrigger>
-                  <TabsTrigger value="completed">Completed</TabsTrigger>
-                  <TabsTrigger value="cancelled">Cancelled</TabsTrigger>
-                </TabsList>
-
-                <TabsContent value="all" className="space-y-4">
-                  {bookings.map((booking) => (
-                    <div
-                      key={booking.id}
-                      className="flex items-center justify-between p-4 border border-border rounded-lg bg-card"
-                    >
-                      <div className="flex items-center space-x-4">
-                        <div className="flex items-center space-x-2">
-                          {getStatusIcon(booking.status)}
-                          <Badge variant="outline" className={getStatusColor(booking.status)}>
-                            {booking.status}
-                          </Badge>
-                        </div>
-                        <div>
-                          <h3 className="font-medium text-foreground">{booking.title}</h3>
-                          <p className="text-sm text-muted-foreground">
-                            {new Date(booking.date).toLocaleDateString()} at {booking.time} • {booking.duration} min
-                          </p>
-                          {booking.viewers && (
-                            <p className="text-sm text-muted-foreground">
-                              {booking.viewers} viewers • ${booking.revenue} revenue
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex items-center space-x-2">
-                        {booking.youtubeUrl && (
-                          <Button variant="outline" size="sm" asChild>
-                            <a href={booking.youtubeUrl} target="_blank" rel="noopener noreferrer">
-                              <Video className="h-4 w-4 mr-2" />
-                              View
-                            </a>
-                          </Button>
-                        )}
-                        {booking.status === "upcoming" && (
-                          <Link href="/studio">
-                            <Button size="sm">
-                              <Play className="h-4 w-4 mr-2" />
-                              Start Stream
-                            </Button>
-                          </Link>
-                        )}
-                      </div>
-                    </div>
+              {isLoading ? (
+                <div className="space-y-3">
+                  {Array.from({ length: 4 }).map((_, i) => (
+                    <Skeleton key={i} className="h-16 w-full rounded-lg" />
                   ))}
-                </TabsContent>
+                </div>
+              ) : (
+                <Tabs defaultValue="all" className="w-full space-y-4">
+                  <TabsList className="grid w-full grid-cols-4 bg-background border border-border">
+                    <TabsTrigger value="all">All</TabsTrigger>
+                    <TabsTrigger value="upcoming">Upcoming</TabsTrigger>
+                    <TabsTrigger value="completed">Completed</TabsTrigger>
+                    <TabsTrigger value="cancelled">Cancelled</TabsTrigger>
+                  </TabsList>
 
-                <TabsContent value="upcoming" className="space-y-4">
-                  {bookings
-                    .filter((booking) => booking.status === "upcoming")
-                    .map((booking) => (
-                      <div
-                        key={booking.id}
-                        className="flex items-center justify-between p-4 border border-border rounded-lg bg-card"
-                      >
-                        <div className="flex items-center space-x-4">
-                          <div className="flex items-center space-x-2">
-                            {getStatusIcon(booking.status)}
-                            <Badge variant="outline" className={getStatusColor(booking.status)}>
-                              {booking.status}
-                            </Badge>
-                          </div>
-                          <div>
-                            <h3 className="font-medium text-foreground">{booking.title}</h3>
-                            <p className="text-sm text-muted-foreground">
-                              {new Date(booking.date).toLocaleDateString()} at {booking.time} • {booking.duration} min
-                            </p>
-                          </div>
-                        </div>
-                        <Link href="/studio">
-                          <Button size="sm">
-                            <Play className="h-4 w-4 mr-2" />
-                            Start Stream
-                          </Button>
-                        </Link>
-                      </div>
-                    ))}
-                </TabsContent>
-
-                <TabsContent value="completed" className="space-y-4">
-                  {bookings
-                    .filter((booking) => booking.status === "completed")
-                    .map((booking) => (
-                      <div
-                        key={booking.id}
-                        className="flex items-center justify-between p-4 border border-border rounded-lg bg-card"
-                      >
-                        <div className="flex items-center space-x-4">
-                          <div className="flex items-center space-x-2">
-                            {getStatusIcon(booking.status)}
-                            <Badge variant="outline" className={getStatusColor(booking.status)}>
-                              {booking.status}
-                            </Badge>
-                          </div>
-                          <div>
-                            <h3 className="font-medium text-foreground">{booking.title}</h3>
-                            <p className="text-sm text-muted-foreground">
-                              {new Date(booking.date).toLocaleDateString()} at {booking.time} • {booking.duration} min
-                            </p>
-                            <p className="text-sm text-muted-foreground">
-                              {booking.viewers} viewers • ${booking.revenue} revenue
-                            </p>
-                          </div>
-                        </div>
-                        {booking.youtubeUrl && (
-                          <Button variant="outline" size="sm" asChild>
-                            <a href={booking.youtubeUrl} target="_blank" rel="noopener noreferrer">
-                              <Video className="h-4 w-4 mr-2" />
-                              View
-                            </a>
-                          </Button>
-                        )}
-                      </div>
-                    ))}
-                </TabsContent>
-
-                <TabsContent value="cancelled" className="space-y-4">
-                  {bookings
-                    .filter((booking) => booking.status === "cancelled")
-                    .map((booking) => (
-                      <div
-                        key={booking.id}
-                        className="flex items-center justify-between p-4 border border-border rounded-lg bg-card"
-                      >
-                        <div className="flex items-center space-x-4">
-                          <div className="flex items-center space-x-2">
-                            {getStatusIcon(booking.status)}
-                            <Badge variant="outline" className={getStatusColor(booking.status)}>
-                              {booking.status}
-                            </Badge>
-                          </div>
-                          <div>
-                            <h3 className="font-medium text-foreground">{booking.title}</h3>
-                            <p className="text-sm text-muted-foreground">
-                              {new Date(booking.date).toLocaleDateString()} at {booking.time} • {booking.duration} min
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                </TabsContent>
-              </Tabs>
+                  <TabsContent value="all" className="space-y-3">
+                    {renderBookingRows(bookings)}
+                  </TabsContent>
+                  <TabsContent value="upcoming" className="space-y-3">
+                    {renderBookingRows(bookings.filter((b) => b.status === "upcoming"))}
+                  </TabsContent>
+                  <TabsContent value="completed" className="space-y-3">
+                    {renderBookingRows(bookings.filter((b) => b.status === "completed"))}
+                  </TabsContent>
+                  <TabsContent value="cancelled" className="space-y-3">
+                    {renderBookingRows(bookings.filter((b) => b.status === "cancelled"))}
+                  </TabsContent>
+                </Tabs>
+              )}
             </CardContent>
           </Card>
-        </main>
-      </div>
+        </div>
+      </AppShell>
     </AuthGuard>
   )
 }

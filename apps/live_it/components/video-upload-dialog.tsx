@@ -1,14 +1,21 @@
 "use client"
 
 import type React from "react"
-
-import { useState, useRef } from "react"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { useRef, useState } from "react"
+import { CheckCircle2, Film, Upload, X } from "lucide-react"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { useToast } from "@/hooks/use-toast"
-import { Upload, CheckCircle2 } from "lucide-react"
 import { generatePresignedUploadUrl, saveVideoMetadata } from "@/lib/actions/videos"
+import { cn } from "@/lib/utils"
 
 interface VideoUploadDialogProps {
   open: boolean
@@ -21,7 +28,17 @@ const ALLOWED_FORMATS = ["video/mp4", "video/webm", "video/quicktime"]
 const MAX_FILE_SIZE = 5 * 1024 * 1024 * 1024 // 5GB
 const ALLOWED_EXTENSIONS = [".mp4", ".webm", ".mov"]
 
-export function VideoUploadDialog({ open, onOpenChange, onUploadSuccess, userId }: VideoUploadDialogProps) {
+function formatBytes(bytes: number) {
+  const mb = bytes / (1024 * 1024)
+  if (mb >= 1024) return `${(mb / 1024).toFixed(2)} GB`
+  return `${mb.toFixed(1)} MB`
+}
+
+function stripExtension(name: string) {
+  return name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ").trim()
+}
+
+export function VideoUploadDialog({ open, onOpenChange, onUploadSuccess }: VideoUploadDialogProps) {
   const { toast } = useToast()
   const [isDragging, setIsDragging] = useState(false)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
@@ -29,29 +46,40 @@ export function VideoUploadDialog({ open, onOpenChange, onUploadSuccess, userId 
   const [isUploading, setIsUploading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
   const fileInputRef = useRef<HTMLInputElement>(null)
+
   const validateFile = (file: File): { valid: boolean; error?: string } => {
-    // Check file type
     if (!ALLOWED_FORMATS.includes(file.type)) {
       return {
         valid: false,
         error: `Invalid file format. Allowed formats: ${ALLOWED_EXTENSIONS.join(", ")}`,
       }
     }
-
-    // Check file size
     if (file.size > MAX_FILE_SIZE) {
       return {
         valid: false,
         error: `File size exceeds 5GB limit. Your file is ${(file.size / (1024 * 1024 * 1024)).toFixed(2)}GB`,
       }
     }
-
     return { valid: true }
+  }
+
+  const acceptFile = (file: File) => {
+    const validation = validateFile(file)
+    if (!validation.valid) {
+      toast({
+        title: "Invalid File",
+        description: validation.error,
+        variant: "destructive",
+      })
+      return
+    }
+    setSelectedFile(file)
+    setVideoTitle((prev) => (prev.trim().length > 0 ? prev : stripExtension(file.name)))
   }
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault()
-    setIsDragging(true)
+    if (!isUploading) setIsDragging(true)
   }
 
   const handleDragLeave = () => {
@@ -61,266 +89,229 @@ export function VideoUploadDialog({ open, onOpenChange, onUploadSuccess, userId 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault()
     setIsDragging(false)
+    if (isUploading) return
 
     const files = e.dataTransfer.files
     if (files.length > 0) {
-      const file = files[0]
-      const validation = validateFile(file)
-
-      if (!validation.valid) {
-        toast({
-          title: "Invalid File",
-          description: validation.error,
-          variant: "destructive" as any,
-        })
-        return
-      }
-
-      setSelectedFile(file)
+      acceptFile(files[0])
     }
   }
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.currentTarget.files
     if (files && files.length > 0) {
-      const file = files[0]
-      const validation = validateFile(file)
-
-      if (!validation.valid) {
-        toast({
-          title: "Invalid File",
-          description: validation.error,
-          variant: "destructive" as any,
-        })
-        return
-      }
-
-      setSelectedFile(file)
+      acceptFile(files[0])
     }
   }
 
-  async function generateThumbnail(file: File, timeInSeconds: number = 1): Promise<Blob | null> {
+  const resetForm = () => {
+    setSelectedFile(null)
+    setVideoTitle("")
+    setUploadProgress(0)
+    if (fileInputRef.current) fileInputRef.current.value = ""
+  }
+
+  async function generateThumbnail(file: File, timeInSeconds = 1): Promise<Blob | null> {
     return new Promise((resolve, reject) => {
-      const video = document.createElement('video');
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      const url = URL.createObjectURL(file);
+      const video = document.createElement("video")
+      const canvas = document.createElement("canvas")
+      const ctx = canvas.getContext("2d")
+      const url = URL.createObjectURL(file)
 
       if (!ctx) {
-        URL.revokeObjectURL(url);
-        return reject(new Error("Could not get canvas context"));
+        URL.revokeObjectURL(url)
+        return reject(new Error("Could not get canvas context"))
       }
 
-      video.preload = 'metadata';
-      video.src = url;
-      video.currentTime = timeInSeconds; // Seek to the desired time
+      video.preload = "metadata"
+      video.src = url
+      video.currentTime = timeInSeconds
 
-      // Wait for metadata to load to get dimensions
       video.onloadedmetadata = () => {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-      };
+        canvas.width = video.videoWidth
+        canvas.height = video.videoHeight
+      }
 
-      // When the video has seeked to the correct time
       video.onseeked = () => {
         try {
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          // Convert canvas to Blob (e.g., JPEG with 80% quality)
-          canvas.toBlob((blob) => {
-            URL.revokeObjectURL(url); // Clean up the object URL
-            if (blob) {
-              resolve(blob);
-            } else {
-              reject(new Error("Canvas to Blob conversion failed"));
-            }
-          }, 'image/jpeg', 0.8); // Adjust type/quality as needed
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+          canvas.toBlob(
+            (blob) => {
+              URL.revokeObjectURL(url)
+              if (blob) resolve(blob)
+              else reject(new Error("Canvas to Blob conversion failed"))
+            },
+            "image/jpeg",
+            0.8,
+          )
         } catch (error) {
-          URL.revokeObjectURL(url);
-          reject(error);
+          URL.revokeObjectURL(url)
+          reject(error)
         }
-      };
+      }
 
-      // Error handling
-      video.onerror = (e) => {
-        URL.revokeObjectURL(url);
-        reject(new Error(`Video loading error: ${e}`));
-      };
+      video.onerror = () => {
+        URL.revokeObjectURL(url)
+        reject(new Error("Video loading error"))
+      }
 
-      // Handle cases where seeking might not fire if time is 0 or near duration
-      // If the time is very early, 'loadeddata' might be enough
       video.onloadeddata = () => {
-        if (timeInSeconds === 0) { // If seeking to the very start
-          video.dispatchEvent(new Event('seeked')); // Manually trigger seeked event
+        if (timeInSeconds === 0) {
+          video.dispatchEvent(new Event("seeked"))
         }
-      };
-
-    });
+      }
+    })
   }
+
   const handleUpload = async () => {
     if (!selectedFile || !videoTitle.trim()) {
       toast({
         title: "Missing Information",
-        description: "Please select a file and enter a title",
-        variant: "destructive" as any,
+        description: "Please select a video file and enter a title.",
+        variant: "destructive",
       })
       return
     }
 
-    const titleForToast = videoTitle;
-
-    setIsUploading(true);
-    setUploadProgress(0);
-
-    let generatedThumbnail: Blob | null = null;
-    let thumbnailS3Key: string | null = null;
-
-    // console.log("Generating thumbnail...");
-    try {
-      generatedThumbnail = await generateThumbnail(selectedFile, 1); // Get frame at 1 second
-      // console.log("✅ Thumbnail generated");
-    } catch (thumbError) {
-      // console.error("Thumbnail generation failed:", thumbError);
-      toast({ title: "Warning", description: "Could not generate thumbnail, proceeding without it." });
-      // Don't stop the upload, just proceed without a thumbnail
-    }
-
-    // --- 2. Get Pre-Signed URL(s) ---
-    // a) For Thumbnail (if generated)
-    if (generatedThumbnail) {
-      // console.log("Getting thumbnail upload URL...");
-      const thumbFormDataUrl = new FormData();
-      // Create a filename for the thumbnail (e.g., using video name + .jpg)
-      const thumbFileName = selectedFile.name.replace(/\.[^/.]+$/, "") + ".jpg";
-      thumbFormDataUrl.append("fileName", thumbFileName);
-      thumbFormDataUrl.append("contentType", "image/jpeg");
-
-      const thumbUrlResponse = await generatePresignedUploadUrl(thumbFormDataUrl); // Re-use or create specific action
-      if (!thumbUrlResponse.success || !thumbUrlResponse.url || !thumbUrlResponse.key) {
-        throw new Error(thumbUrlResponse.error || "Failed to get thumbnail upload URL.");
-      }
-      // console.log("✅ Got thumbnail upload URL");
-
-      // --- 3. Upload Thumbnail Directly to S3 ---
-      // console.log("Uploading thumbnail...");
-      await fetch(thumbUrlResponse.url, {
-        method: "PUT",
-        headers: { "Content-Type": "image/jpeg" },
-        body: generatedThumbnail,
-      });
-      // console.log("✅ Thumbnail uploaded");
-      thumbnailS3Key = thumbUrlResponse.key; // Store the key for later
-    }
-
+    const titleForToast = videoTitle.trim()
     setIsUploading(true)
     setUploadProgress(0)
 
-    if (!selectedFile) {
-      alert("Please select a video file.");
-      return;
-    }
-
-    setIsUploading(true);
-    setUploadProgress(0);
+    let generatedThumbnail: Blob | null = null
+    let thumbnailS3Key: string | null = null
 
     try {
-      // --- 1. Get Pre-Signed URL ---
-      const formDataUrl = new FormData();
-      formDataUrl.append("fileName", videoTitle);
-      formDataUrl.append("contentType", selectedFile.type);
-      // userId is taken from session in the server action
+      generatedThumbnail = await generateThumbnail(selectedFile, 1)
+    } catch {
+      toast({
+        title: "Thumbnail Skipped",
+        description: "Could not generate a preview frame automatically; continuing upload.",
+      })
+    }
 
+    try {
+      if (generatedThumbnail) {
+        const thumbFormDataUrl = new FormData()
+        const thumbFileName = selectedFile.name.replace(/\.[^/.]+$/, "") + ".jpg"
+        thumbFormDataUrl.append("fileName", thumbFileName)
+        thumbFormDataUrl.append("contentType", "image/jpeg")
 
-      const urlResponse = await generatePresignedUploadUrl(formDataUrl);
+        const thumbUrlResponse = await generatePresignedUploadUrl(thumbFormDataUrl)
+        if (!thumbUrlResponse.success || !thumbUrlResponse.url || !thumbUrlResponse.key) {
+          throw new Error(thumbUrlResponse.error || "Failed to get thumbnail upload URL.")
+        }
 
-      if (!urlResponse.success || !urlResponse.url || !urlResponse.key) {
-        throw new Error(urlResponse.error || "Failed to get upload URL.");
+        await fetch(thumbUrlResponse.url, {
+          method: "PUT",
+          headers: { "Content-Type": "image/jpeg" },
+          body: generatedThumbnail,
+        })
+        thumbnailS3Key = thumbUrlResponse.key
       }
 
-      const { url: signedUrl, key: s3Key } = urlResponse;
+      const formDataUrl = new FormData()
+      formDataUrl.append("fileName", titleForToast)
+      formDataUrl.append("contentType", selectedFile.type)
 
-      // --- 2. Upload Directly to S3 ---
-      const xhr = new XMLHttpRequest();
-      xhr.open("PUT", signedUrl, true);
-      xhr.setRequestHeader("Content-Type", selectedFile.type); // Crucial for S3
+      const urlResponse = await generatePresignedUploadUrl(formDataUrl)
+      if (!urlResponse.success || !urlResponse.url || !urlResponse.key) {
+        throw new Error(urlResponse.error || "Failed to get upload URL.")
+      }
+
+      const { url: signedUrl, key: s3Key } = urlResponse
+
+      const xhr = new XMLHttpRequest()
+      xhr.open("PUT", signedUrl, true)
+      xhr.setRequestHeader("Content-Type", selectedFile.type)
 
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable) {
-          const percentComplete = Math.round((event.loaded / event.total) * 100);
-          setUploadProgress(percentComplete);
+          setUploadProgress(Math.round((event.loaded / event.total) * 100))
         }
-      };
+      }
 
       await new Promise<void>((resolve, reject) => {
         xhr.onload = () => {
           if (xhr.status >= 200 && xhr.status < 300) {
-            resolve();
+            resolve()
           } else {
-            reject(new Error(`Upload failed: ${xhr.statusText} - ${xhr.responseText}`));
+            reject(new Error(`Upload failed: ${xhr.statusText}`))
           }
-        };
-        xhr.onerror = () => reject(new Error("Network error during upload."));
-        xhr.send(selectedFile);
-      });
+        }
+        xhr.onerror = () => reject(new Error("Network error during upload."))
+        xhr.send(selectedFile)
+      })
 
-      // console.log("✅ Direct S3 Upload successful");
-
-      const formDataMeta = new FormData();
-      formDataMeta.append("s3Key", s3Key);
-      formDataMeta.append("title", videoTitle);
-
+      const formDataMeta = new FormData()
+      formDataMeta.append("s3Key", s3Key)
+      formDataMeta.append("title", titleForToast)
       if (thumbnailS3Key) {
-        formDataMeta.append("thumbnailS3Key", thumbnailS3Key);
+        formDataMeta.append("thumbnailS3Key", thumbnailS3Key)
       }
 
-      const metaResponse = await saveVideoMetadata(formDataMeta);
-
+      const metaResponse = await saveVideoMetadata(formDataMeta)
       if (!metaResponse.success) {
-        throw new Error(metaResponse.error || "Failed to save video metadata.");
+        throw new Error(metaResponse.error || "Failed to save video metadata.")
       }
 
       toast({
-        title: "Upload Successful",
-        description: `${titleForToast} has been uploaded and is being processed`,
+        title: "Upload Complete",
+        description: `"${titleForToast}" is now in your library.`,
       })
 
-      // Call success callback with new video
       onUploadSuccess(metaResponse.video)
-
-      // Reset form
-      setSelectedFile(null)
-      setVideoTitle("")
-      setUploadProgress(0)
+      resetForm()
       onOpenChange(false)
     } catch (error) {
-      console.error("Upload process failed:", error);
-      alert(`Upload failed: ${error instanceof Error ? error.message : "Unknown error"}`);
+      toast({
+        title: "Upload Failed",
+        description: error instanceof Error ? error.message : "An unexpected error occurred.",
+        variant: "destructive",
+      })
     } finally {
-      setIsUploading(false);
-      setUploadProgress(0);
+      setIsUploading(false)
+      setUploadProgress(0)
     }
-  };
+  }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!isUploading) {
+          if (!nextOpen) resetForm()
+          onOpenChange(nextOpen)
+        }
+      }}
+    >
+      <DialogContent className="sm:max-w-lg border-border bg-card">
         <DialogHeader>
-          <DialogTitle>Upload Video</DialogTitle>
-          <DialogDescription>Upload a new video to your library. Maximum file size: 5GB</DialogDescription>
+          <DialogTitle className="flex items-center gap-2 text-base font-semibold">
+            <span className="flex h-7 w-7 items-center justify-center rounded-md border border-primary/30 bg-primary/10 text-primary">
+              <Upload className="h-3.5 w-3.5" />
+            </span>
+            Upload Video Asset
+          </DialogTitle>
+          <DialogDescription className="text-xs">
+            Direct encrypted upload to cloud storage for 24/7 YouTube broadcasting.
+          </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
-          {/* Drag and Drop Area */}
+        <div className="space-y-5 pt-1">
+          {/* Dropzone or Selected File Chip */}
           <div
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
-            onClick={() => fileInputRef.current?.click()}
-            className={`relative border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-all duration-200 ${isDragging
-              ? "border-primary bg-primary/5 scale-105"
-              : selectedFile
-                ? "border-green-500/50 bg-green-500/5"
-                : "border-muted-foreground/25 hover:border-primary/50 hover:bg-primary/2.5"
-              }`}
+            onClick={() => !isUploading && !selectedFile && fileInputRef.current?.click()}
+            className={cn(
+              "relative rounded-xl border-2 border-dashed p-6 transition-colors",
+              isDragging
+                ? "border-primary bg-primary/10"
+                : selectedFile
+                  ? "border-emerald-500/40 bg-emerald-500/5"
+                  : "cursor-pointer border-border bg-background/50 hover:border-primary/40 hover:bg-secondary/40",
+            )}
           >
             <input
               ref={fileInputRef}
@@ -331,27 +322,68 @@ export function VideoUploadDialog({ open, onOpenChange, onUploadSuccess, userId 
             />
 
             {selectedFile ? (
-              <div className="space-y-2 animate-scale-in">
-                <CheckCircle2 className="h-8 w-8 text-green-500 mx-auto" />
-                <p className="text-sm font-medium text-foreground">{selectedFile.name}</p>
-                <p className="text-xs text-muted-foreground">{(selectedFile.size / (1024 * 1024)).toFixed(2)} MB</p>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/15 text-emerald-400">
+                    <CheckCircle2 className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-foreground">
+                      {selectedFile.name}
+                    </p>
+                    <p className="font-mono text-[11px] text-muted-foreground">
+                      {formatBytes(selectedFile.size)} · {selectedFile.type}
+                    </p>
+                  </div>
+                </div>
+                {!isUploading && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setSelectedFile(null)
+                      if (fileInputRef.current) fileInputRef.current.value = ""
+                    }}
+                    aria-label="Remove selected file"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                )}
               </div>
             ) : (
-              <div className="space-y-2">
-                <Upload className="h-8 w-8 text-muted-foreground mx-auto" />
-                <div>
-                  <p className="text-sm font-medium text-foreground">Drag and drop your video here</p>
-                  <p className="text-xs text-muted-foreground">or click to browse</p>
+              <div className="flex flex-col items-center text-center py-3">
+                <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-secondary text-muted-foreground">
+                  <Film className="h-5 w-5" />
+                </div>
+                <p className="text-sm font-medium text-foreground">
+                  Drop your video here, or{" "}
+                  <span className="text-primary underline underline-offset-4">browse</span>
+                </p>
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
+                  {["MP4", "WEBM", "MOV", "Max 5 GB"].map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded border border-border bg-secondary/70 px-2 py-0.5 font-mono text-[10px] text-muted-foreground"
+                    >
+                      {tag}
+                    </span>
+                  ))}
                 </div>
               </div>
             )}
           </div>
 
-          {/* Video Title Input */}
+          {/* Video Title */}
           <div className="space-y-2">
-            <label className="text-sm font-medium text-foreground">Video Title</label>
+            <Label htmlFor="upload-video-title" className="text-xs font-medium">
+              Asset Title
+            </Label>
             <Input
-              placeholder="Enter video title..."
+              id="upload-video-title"
+              placeholder="e.g. Lo-Fi Rain Study Stream (4h Loop)"
               value={videoTitle}
               onChange={(e) => setVideoTitle(e.target.value)}
               disabled={isUploading}
@@ -361,41 +393,44 @@ export function VideoUploadDialog({ open, onOpenChange, onUploadSuccess, userId 
 
           {/* Upload Progress */}
           {isUploading && (
-            <div className="space-y-2 animate-fade-in">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">Uploading...</span>
-                <span className="font-medium text-foreground">{Math.round(uploadProgress)}%</span>
+            <div className="space-y-2 rounded-lg border border-border bg-background/60 p-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-muted-foreground">Uploading to cloud storage…</span>
+                <span className="font-mono font-medium tabular-nums text-foreground">
+                  {Math.round(uploadProgress)}%
+                </span>
               </div>
-              <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
                 <div
-                  className="bg-primary h-full rounded-full transition-all duration-300"
+                  className="h-full rounded-full bg-primary transition-[width] duration-200"
                   style={{ width: `${uploadProgress}%` }}
                 />
               </div>
             </div>
           )}
 
-          {/* Action Buttons */}
-          <div className="flex gap-2 pt-4">
+          {/* Actions */}
+          <div className="flex items-center justify-end gap-2 pt-1">
             <Button
+              type="button"
               variant="outline"
+              size="sm"
               onClick={() => {
-                setSelectedFile(null)
-                setVideoTitle("")
-                setUploadProgress(0)
+                resetForm()
                 onOpenChange(false)
               }}
               disabled={isUploading}
-              className="flex-1"
+              className="bg-transparent"
             >
               Cancel
             </Button>
             <Button
-              onClick={handleUpload}
+              type="button"
+              size="sm"
+              onClick={() => void handleUpload()}
               disabled={!selectedFile || !videoTitle.trim() || isUploading}
-              className="flex-1 hover-lift"
             >
-              {isUploading ? "Uploading..." : "Upload"}
+              {isUploading ? `Uploading ${Math.round(uploadProgress)}%…` : "Upload to Library"}
             </Button>
           </div>
         </div>

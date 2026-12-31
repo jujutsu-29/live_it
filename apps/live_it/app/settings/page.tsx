@@ -1,22 +1,37 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { Navigation } from "@/components/navigation"
+import { useState } from "react"
+import Link from "next/link"
+import { useSession } from "next-auth/react"
+import { useTheme } from "next-themes"
+import {
+  Bell,
+  CreditCard,
+  KeyRound,
+  Monitor,
+  Moon,
+  Palette,
+  Settings,
+  Shield,
+  Sun,
+  User,
+  Youtube,
+} from "lucide-react"
+import { AppShell } from "@/components/app-shell"
 import { AuthGuard } from "@/components/auth-guard"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
+import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Separator } from "@/components/ui/separator"
-import { Badge } from "@/components/ui/badge"
-import { Settings, User, Bell, Shield, CreditCard, Youtube, Palette, Monitor, Moon, Sun } from "lucide-react"
-import { useTheme } from "next-themes"
-import { useSession } from "next-auth/react"
 
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme()
+  const { data: session } = useSession()
+  const user = session?.user
+
   const [notifications, setNotifications] = useState({
     email: true,
     push: false,
@@ -24,317 +39,256 @@ export default function SettingsPage() {
     marketing: true,
   })
 
-  const { data: session, status } = useSession()
-  const user = session?.user
-
-  const [profile, setProfile] = useState({
-    name: "",
-    email: "",
-    bio: "Content creator and live streamer",
-    // website: "https://johndoe.com",
-  })
-
-  useEffect(() => {
-    if (user) {
-      setProfile({
-        name: user.name ?? "",
-        email: user.email ?? "",
-        bio: "Content creator and live streamer",
-      })
-    }
-  }, [user])
-
   return (
     <AuthGuard>
-      <div className="min-h-screen bg-background transition-colors duration-300">
-        <Navigation />
+      <AppShell
+        title="Settings"
+        description="Customize your LiveIt workspace appearance, notifications, and account preferences."
+      >
+        <Tabs defaultValue="general" className="space-y-6">
+          <TabsList className="flex w-full flex-wrap justify-start gap-1 h-auto bg-card border border-border p-1">
+            <TabsTrigger value="general" className="gap-1.5 text-xs sm:text-sm">
+              <Settings className="h-3.5 w-3.5" />
+              General
+            </TabsTrigger>
+            <TabsTrigger value="profile" className="gap-1.5 text-xs sm:text-sm">
+              <User className="h-3.5 w-3.5" />
+              Account
+            </TabsTrigger>
+            <TabsTrigger value="notifications" className="gap-1.5 text-xs sm:text-sm">
+              <Bell className="h-3.5 w-3.5" />
+              Notifications
+            </TabsTrigger>
+            <TabsTrigger value="integrations" className="gap-1.5 text-xs sm:text-sm">
+              <Youtube className="h-3.5 w-3.5" />
+              Integrations
+            </TabsTrigger>
+            <TabsTrigger value="billing" className="gap-1.5 text-xs sm:text-sm">
+              <CreditCard className="h-3.5 w-3.5" />
+              Billing
+            </TabsTrigger>
+          </TabsList>
 
-        <main className="container mx-auto px-4 py-8 animate-fade-in">
-          <div className="mb-8 animate-slide-up">
-            <h1 className="text-3xl font-bold text-foreground mb-2">Settings</h1>
-            <p className="text-muted-foreground">Manage your account settings and preferences.</p>
-          </div>
-
-          <Tabs defaultValue="general" className="space-y-6">
-            <TabsList className="grid w-full grid-cols-5 glass">
-              <TabsTrigger value="general" className="flex items-center gap-2">
-                <Settings className="h-4 w-4" />
-                General
-              </TabsTrigger>
-              <TabsTrigger value="profile" className="flex items-center gap-2">
-                <User className="h-4 w-4" />
-                Profile
-              </TabsTrigger>
-              <TabsTrigger value="notifications" className="flex items-center gap-2">
-                <Bell className="h-4 w-4" />
-                Notifications
-              </TabsTrigger>
-              <TabsTrigger value="integrations" className="flex items-center gap-2">
-                <Youtube className="h-4 w-4" />
-                Integrations
-              </TabsTrigger>
-              <TabsTrigger value="billing" className="flex items-center gap-2">
-                <CreditCard className="h-4 w-4" />
-                Billing
-              </TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="general" className="space-y-6">
-              <Card className="hover-lift animate-scale-in">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Palette className="h-5 w-5" />
-                    Appearance
-                  </CardTitle>
-                  <CardDescription>Customize how StreamLive looks and feels</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-6">
-                  <div className="space-y-3">
-                    <Label>Theme</Label>
-                    <div className="flex gap-3">
-                      <Button
-                        variant={theme === "light" ? "default" : "outline"}
-                        size="sm"
-                        onClick={() => setTheme("light")}
-                        className="flex items-center gap-2"
-                      >
-                        <Sun className="h-4 w-4" />
-                        Light
-                      </Button>
-                      <Button
-                        variant={theme === "dark" ? "default" : "outline"}
-                        size="sm"
-                        onClick={() => setTheme("dark")}
-                        className="flex items-center gap-2"
-                      >
-                        <Moon className="h-4 w-4" />
-                        Dark
-                      </Button>
-                      <Button
-                        variant={theme === "system" ? "default" : "outline"}
-                        size="sm"
-                        onClick={() => setTheme("system")}
-                        className="flex items-center gap-2"
-                      >
-                        <Monitor className="h-4 w-4" />
-                        System
-                      </Button>
-                    </div>
+          <TabsContent value="general" className="space-y-6">
+            <Card className="border-border bg-card">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Palette className="h-4 w-4 text-primary" />
+                  Appearance
+                </CardTitle>
+                <CardDescription>Customize how LiveIt looks and feels.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="space-y-3">
+                  <Label className="text-xs font-medium">Theme</Label>
+                  <div className="flex flex-wrap gap-2.5">
+                    <Button
+                      variant={theme === "dark" ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setTheme("dark")}
+                      className={theme === "dark" ? "" : "bg-transparent"}
+                    >
+                      <Moon className="mr-1.5 h-3.5 w-3.5" />
+                      Dark Studio
+                    </Button>
+                    <Button
+                      variant={theme === "light" ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setTheme("light")}
+                      className={theme === "light" ? "" : "bg-transparent"}
+                    >
+                      <Sun className="mr-1.5 h-3.5 w-3.5" />
+                      Light
+                    </Button>
+                    <Button
+                      variant={theme === "system" ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setTheme("system")}
+                      className={theme === "system" ? "" : "bg-transparent"}
+                    >
+                      <Monitor className="mr-1.5 h-3.5 w-3.5" />
+                      System
+                    </Button>
                   </div>
+                </div>
 
-                  <Separator />
+                <Separator />
 
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-1">
-                      <Label>Reduced Motion</Label>
-                      <p className="text-sm text-muted-foreground">Minimize animations and transitions</p>
-                    </div>
-                    <Switch />
+                <div className="flex items-center justify-between gap-4">
+                  <div className="space-y-0.5">
+                    <Label className="text-sm">Reduced Motion</Label>
+                    <p className="text-xs text-muted-foreground">
+                      Minimize transitions and broadcast status pulse animations.
+                    </p>
                   </div>
-                </CardContent>
-              </Card>
+                  <Switch />
+                </div>
+              </CardContent>
+            </Card>
 
-              <Card className="hover-lift animate-scale-in">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Shield className="h-5 w-5" />
-                    Privacy & Security
-                  </CardTitle>
-                  <CardDescription>Control your privacy and security settings</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-1">
-                      <Label>Two-Factor Authentication</Label>
-                      <p className="text-sm text-muted-foreground">Add an extra layer of security</p>
+            <Card className="border-border bg-card">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Shield className="h-4 w-4 text-emerald-400" />
+                  Privacy & Security
+                </CardTitle>
+                <CardDescription>Control session security and encrypted credentials.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="space-y-0.5">
+                    <Label className="text-sm">Authentication Provider</Label>
+                    <p className="text-xs text-muted-foreground">
+                      Protected via Google OAuth 2.0 session management.
+                    </p>
+                  </div>
+                  <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+                    Active
+                  </Badge>
+                </div>
+
+                <div className="flex items-center justify-between gap-4">
+                  <div className="space-y-0.5">
+                    <Label className="text-sm">Stream Key Encryption</Label>
+                    <p className="text-xs text-muted-foreground">
+                      Manage or rotate your encrypted YouTube RTMP stream key.
+                    </p>
+                  </div>
+                  <Button asChild variant="outline" size="sm" className="bg-transparent">
+                    <Link href="/profile">
+                      <KeyRound className="mr-1.5 h-3.5 w-3.5" />
+                      Manage Key
+                    </Link>
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="profile" className="space-y-6">
+            <Card className="border-border bg-card">
+              <CardHeader>
+                <CardTitle className="text-base">Account Details</CardTitle>
+                <CardDescription>Identity details synced from your connected Google account.</CardDescription>
+              </CardHeader>
+              <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="rounded-lg border border-border bg-background/60 p-4">
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                    Full Name
+                  </p>
+                  <p className="mt-1 text-sm font-medium text-foreground">
+                    {user?.name || "Not available"}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border bg-background/60 p-4">
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                    Email
+                  </p>
+                  <p className="mt-1 text-sm font-medium text-foreground">
+                    {user?.email || "Not available"}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="notifications" className="space-y-6">
+            <Card className="border-border bg-card">
+              <CardHeader>
+                <CardTitle className="text-base">Notification Preferences</CardTitle>
+                <CardDescription>Choose how you want to be alerted about stream status.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                {[
+                  {
+                    key: "email" as const,
+                    title: "Email Notifications",
+                    description: "Receive broadcast summaries and disconnect alerts via email.",
+                  },
+                  {
+                    key: "push" as const,
+                    title: "Browser Push Notifications",
+                    description: "Instant alerts when a cloud stream starts, stops, or fails.",
+                  },
+                  {
+                    key: "sms" as const,
+                    title: "SMS Alerts",
+                    description: "Urgent downtime notifications for 24/7 channels.",
+                  },
+                  {
+                    key: "marketing" as const,
+                    title: "Product Updates",
+                    description: "Release notes for new LiveIt features and studio upgrades.",
+                  },
+                ].map((item) => (
+                  <div key={item.key} className="flex items-center justify-between gap-4">
+                    <div className="space-y-0.5">
+                      <Label className="text-sm">{item.title}</Label>
+                      <p className="text-xs text-muted-foreground">{item.description}</p>
                     </div>
-                    <Badge variant="outline" className="text-green-600 border-green-600">
-                      Enabled
+                    <Switch
+                      checked={notifications[item.key]}
+                      onCheckedChange={(checked) =>
+                        setNotifications((prev) => ({ ...prev, [item.key]: checked }))
+                      }
+                    />
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="integrations" className="space-y-6">
+            <Card className="border-border bg-card">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Youtube className="h-4 w-4 text-primary" />
+                  YouTube RTMP Destination
+                </CardTitle>
+                <CardDescription>
+                  Configure your encrypted YouTube stream key and channel handle.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-1">
+                  <p className="text-sm font-medium text-foreground">Default YouTube Live Ingest</p>
+                  <p className="text-xs text-muted-foreground">
+                    Manage your encrypted stream key in Destinations & Profile.
+                  </p>
+                </div>
+                <Button asChild size="sm" variant="outline" className="bg-transparent shrink-0">
+                  <Link href="/profile">Open Destinations</Link>
+                </Button>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="billing" className="space-y-6">
+            <Card className="border-border bg-card">
+              <CardHeader>
+                <CardTitle className="text-base">Plan & Billing</CardTitle>
+                <CardDescription>Current workspace subscription status.</CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-foreground">Free Beta</span>
+                    <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary text-[10px] font-mono uppercase">
+                      Beta
                     </Badge>
                   </div>
-
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-1">
-                      <Label>Session Management</Label>
-                      <p className="text-sm text-muted-foreground">Manage active sessions</p>
-                    </div>
-                    <Button variant="outline" size="sm">
-                      Manage
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            </TabsContent>
-
-            <TabsContent value="profile" className="space-y-6">
-              <Card className="hover-lift animate-scale-in">
-                <CardHeader>
-                  <CardTitle>Profile Information</CardTitle>
-                  <CardDescription>Update your personal information and bio</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="name">Full Name</Label>
-                      <p>{user?.name ?? "No email found"}</p>
-                      {/* <Input
-                        id="name"
-                        value={user?.name ?? ""}
-                        onChange={(e) => setProfile({ ...profile, name: e.target.value })}
-                      /> */}
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="email">Email</Label>
-                      <p>{user?.email ?? "No email found"}</p>
-
-                      {/* <Input
-                        id="email"
-                        type="email"
-                        value={user?.email ? ""}
-                        onChange={(e) => setProfile({ ...profile, email: e.target.value })}
-                      /> */}
-                    </div>
-                  </div>
-
-                  {/* <div className="space-y-2">
-                    <Label htmlFor="bio">Bio</Label>
-                    <Input
-                      id="bio"
-                      value={profile.bio}
-                      onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
-                      placeholder="Tell us about yourself..."
-                    />
-                  </div> */}
-
-                  {/* <div className="space-y-2">
-                    <Label htmlFor="website">Website</Label>
-                    <Input
-                      id="website"
-                      type="url"
-                      value={profile.website}
-                      onChange={(e) => setProfile({ ...profile, website: e.target.value })}
-                      placeholder="https://yourwebsite.com"
-                    />
-                  </div> */}
-
-                  {/* <Button className="hover-lift">Save Changes</Button> */}
-                </CardContent>
-              </Card>
-            </TabsContent>
-
-            <TabsContent value="notifications" className="space-y-6">
-              <Card className="hover-lift animate-scale-in">
-                <CardHeader>
-                  <CardTitle>Notification Preferences</CardTitle>
-                  <CardDescription>Choose how you want to be notified</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-6">
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-1">
-                      <Label>Email Notifications</Label>
-                      <p className="text-sm text-muted-foreground">Receive updates via email</p>
-                    </div>
-                    <Switch
-                      checked={notifications.email}
-                      onCheckedChange={(checked) => setNotifications({ ...notifications, email: checked })}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-1">
-                      <Label>Push Notifications</Label>
-                      <p className="text-sm text-muted-foreground">Receive browser notifications</p>
-                    </div>
-                    <Switch
-                      checked={notifications.push}
-                      onCheckedChange={(checked) => setNotifications({ ...notifications, push: checked })}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-1">
-                      <Label>SMS Notifications</Label>
-                      <p className="text-sm text-muted-foreground">Receive text messages</p>
-                    </div>
-                    <Switch
-                      checked={notifications.sms}
-                      onCheckedChange={(checked) => setNotifications({ ...notifications, sms: checked })}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-1">
-                      <Label>Marketing Communications</Label>
-                      <p className="text-sm text-muted-foreground">Receive product updates and tips</p>
-                    </div>
-                    <Switch
-                      checked={notifications.marketing}
-                      onCheckedChange={(checked) => setNotifications({ ...notifications, marketing: checked })}
-                    />
-                  </div>
-                </CardContent>
-              </Card>
-            </TabsContent>
-
-            <TabsContent value="integrations" className="space-y-6">
-              <Card className="hover-lift animate-scale-in">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Youtube className="h-5 w-5 text-red-500" />
-                    YouTube Integration
-                  </CardTitle>
-                  <CardDescription>Connect your YouTube channel for seamless streaming</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-1">
-                      <Label>YouTube Channel</Label>
-                      <p className="text-sm text-muted-foreground">@johndoe • 15.2K subscribers</p>
-                    </div>
-                    <Badge className="bg-green-500/10 text-green-500 border-green-500/20">Connected</Badge>
-                  </div>
-
-                  <div className="flex gap-2">
-                    <Button variant="outline" size="sm">
-                      Reconnect
-                    </Button>
-                    <Button variant="outline" size="sm">
-                      Disconnect
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            </TabsContent>
-
-            <TabsContent value="billing" className="space-y-6">
-              <Card className="hover-lift animate-scale-in">
-                <CardHeader>
-                  <CardTitle>Billing Information</CardTitle>
-                  <CardDescription>Manage your subscription and payment methods</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-1">
-                      <Label>Current Plan</Label>
-                      <p className="text-sm text-muted-foreground">Pro Plan - $29/month</p>
-                    </div>
-                    <Badge>Active</Badge>
-                  </div>
-
-                  <div className="flex gap-2">
-                    <Button variant="outline" size="sm">
-                      Change Plan
-                    </Button>
-                    <Button variant="outline" size="sm">
-                      View Invoices
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            </TabsContent>
-          </Tabs>
-        </main>
-      </div>
+                  <p className="text-xs text-muted-foreground">
+                    Paid cloud tiers and Stripe billing are coming soon.
+                  </p>
+                </div>
+                <Button asChild size="sm" variant="outline" className="bg-transparent shrink-0">
+                  <Link href="/pricing">View Plans</Link>
+                </Button>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </AppShell>
     </AuthGuard>
   )
 }

@@ -11,6 +11,7 @@ export const getUserStreamKey = async (userId: string) => {
         where: { id: userId },
         select: {
             streamKey: true,
+            youtubeUserName: true,
         },
     });
 }

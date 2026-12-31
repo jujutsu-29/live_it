@@ -1,20 +1,30 @@
-export const dynamic = 'force-dynamic';
+import { AlertTriangle } from "lucide-react"
+import VideoLibraryClientPage from "./VideoLibraryClientPage"
 
-import VideoLibraryClientPage from './VideoLibraryClientPage'; 
+export const dynamic = "force-dynamic"
+
 // This Server Component reads server-only environment variables
 export default async function VideoLibraryPageWrapper() {
-  const bucketName = process.env.AWS_S3_BUCKET;
-  const region = process.env.AWS_REGION;
+  const bucketName = process.env.AWS_S3_BUCKET
+  const region = process.env.AWS_REGION
 
-  console.log("Server-side S3 Bucket:", bucketName);
-    console.log("Server-side AWS Region:", region);
-  // Basic check for server-side variables
   if (!bucketName || !region) {
-    console.error("SERVER ERROR: Missing AWS_S3_BUCKET or AWS_REGION environment variables.");
-    // Return an error state or component
-    return <div>Server configuration error: S3 bucket/region not set.</div>;
+    return (
+      <div className="min-h-screen bg-background studio-glow flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-center shadow-lg">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-500">
+            <AlertTriangle className="h-6 w-6" />
+          </div>
+          <h1 className="text-lg font-semibold text-foreground">Storage Not Configured</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Missing <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-xs text-foreground">AWS_S3_BUCKET</code>{" "}
+            or <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-xs text-foreground">AWS_REGION</code>{" "}
+            environment variables on the server.
+          </p>
+        </div>
+      </div>
+    )
   }
 
-  // Pass the variables as props to the Client Component
-  return <VideoLibraryClientPage s3BucketName={bucketName} s3Region={region} />;
+  return <VideoLibraryClientPage s3BucketName={bucketName} s3Region={region} />
 }

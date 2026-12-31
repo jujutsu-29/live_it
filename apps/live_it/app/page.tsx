@@ -1,133 +1,381 @@
 import Link from "next/link"
-import { Button } from "@/components/ui/button"
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Video, Calendar, Users, Zap, Shield, Clock } from "lucide-react"
+import {
+  ArrowRight,
+  Cloud,
+  Cpu,
+  Film,
+  KeyRound,
+  Library,
+  Lock,
+  Play,
+  Radio,
+  Repeat,
+  ShieldCheck,
+  Square,
+  Upload,
+  Zap,
+} from "lucide-react"
 import { Navigation } from "@/components/navigation"
+import { BrandLogo } from "@/components/brand-logo"
+import { Button } from "@/components/ui/button"
+
+const steps = [
+  {
+    number: "01",
+    title: "Upload your video",
+    description:
+      "Drop an MP4, WEBM, or MOV file straight into encrypted S3 storage with automatic thumbnail preview.",
+    icon: Upload,
+  },
+  {
+    number: "02",
+    title: "Connect YouTube key",
+    description:
+      "Paste your YouTube RTMP stream key once. It stays encrypted in your workspace and ready for instant broadcasts.",
+    icon: KeyRound,
+  },
+  {
+    number: "03",
+    title: "Go live 24/7",
+    description:
+      "Trigger a cloud FFmpeg worker to loop your video continuously to YouTube — close your laptop and stay live.",
+    icon: Radio,
+  },
+]
+
+const features = [
+  {
+    icon: Cloud,
+    title: "Cloud FFmpeg Workers",
+    description: "Dedicated server-side streaming loops your asset over RTMP without touching your local machine.",
+  },
+  {
+    icon: Lock,
+    title: "Encrypted Stream Keys",
+    description: "Your YouTube ingest keys are encrypted at rest and masked across the studio interface.",
+  },
+  {
+    icon: Zap,
+    title: "One-Click Go Live & Stop",
+    description: "Launch or end a broadcast directly from your video library with real-time live state tracking.",
+  },
+  {
+    icon: Library,
+    title: "S3 Media Library",
+    description: "Organize pre-recorded streams, filter by readiness status, and manage assets up to 5 GB each.",
+  },
+  {
+    icon: Cpu,
+    title: "Zero Local CPU Usage",
+    description: "No OBS left open overnight, no home Wi-Fi drops, and no overheating laptops.",
+  },
+  {
+    icon: Repeat,
+    title: "Built for 24/7 Channels",
+    description: "Ideal for lo-fi music, ambient rain, study streams, podcasts, and continuous community radio.",
+  },
+]
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen bg-background">
-      {/* Header */}
-      {/* <header className="border-b border-border bg-card">
-        <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <div className="flex items-center space-x-2">
-            <Video className="h-8 w-8 text-primary" />
-            <span className="text-xl font-bold text-foreground">StreamLive</span>
-          </div>
-          <div className="flex items-center space-x-4">
-            <Link href="/signin">
-              <Button variant="outline">Sign In</Button>
-            </Link>
-            <Link href="/signup">
-              <Button>Get Started</Button>
-            </Link>
-          </div>
-        </div>
-      </header> */}
-
+    <div className="min-h-screen bg-background text-foreground">
       <Navigation />
-      
+
       {/* Hero Section */}
-      <section className="py-20 px-4">
-        <div className="container mx-auto text-center">
-          <h1 className="text-4xl md:text-6xl font-bold text-foreground mb-6 text-balance">
-            Professional Live Streaming
-            <span className="text-primary block">Made Simple</span>
-          </h1>
-          <p className="text-xl text-muted-foreground mb-8 max-w-2xl mx-auto text-pretty">
-            Book your live streaming slots, manage your content calendar, and stream directly to YouTube with our
-            professional studio platform.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link href="/signup">
-              <Button size="lg" className="text-lg px-8 py-3">
-                Start Streaming Today
+      <section className="relative overflow-hidden border-b border-border studio-glow">
+        <div className="pointer-events-none absolute inset-0 studio-grid opacity-70" />
+        <div className="relative mx-auto max-w-6xl px-4 pb-20 pt-16 sm:px-6 md:pt-24">
+          <div className="mx-auto max-w-3xl text-center animate-slide-up">
+            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-border bg-card/80 px-3 py-1 font-mono text-[11px] font-medium text-muted-foreground backdrop-blur-sm">
+              <span className="h-1.5 w-1.5 rounded-full bg-primary animate-live-pulse" />
+              <span>24/7 Cloud RTMP Streaming for YouTube</span>
+            </div>
+
+            <h1 className="text-4xl font-semibold tracking-tight text-foreground sm:text-5xl md:text-6xl leading-[1.08]">
+              Stream pre-recorded videos live.
+              <span className="block text-primary mt-1">24/7 from the cloud.</span>
+            </h1>
+
+            <p className="mx-auto mt-6 max-w-2xl text-base text-muted-foreground sm:text-lg text-pretty leading-relaxed">
+              Upload your video once, add your encrypted YouTube stream key, and let LiveIt run
+              a continuous cloud broadcast — even when your computer is turned off.
+            </p>
+
+            <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+              <Button asChild size="lg" className="w-full sm:w-auto px-6">
+                <Link href="/signup">
+                  Open Studio Free
+                  <ArrowRight className="ml-1.5 h-4 w-4" />
+                </Link>
               </Button>
-            </Link>
-            <Link href="/schedule">
-              <Button variant="outline" size="lg" className="text-lg px-8 py-3 bg-transparent">
-                View Schedule
+              <Button
+                asChild
+                variant="outline"
+                size="lg"
+                className="w-full sm:w-auto bg-card/60 px-6 backdrop-blur-sm"
+              >
+                <Link href="/pricing">View Pricing</Link>
               </Button>
-            </Link>
+            </div>
+          </div>
+
+          {/* Broadcast Control Room Mockup */}
+          <div className="mx-auto mt-14 max-w-5xl animate-scale-in">
+            <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-[0_24px_80px_-24px_rgba(0,0,0,0.65)]">
+              {/* Mockup Window Chrome */}
+              <div className="flex h-10 items-center justify-between gap-2 border-b border-border bg-sidebar px-3 sm:px-4">
+                <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-zinc-700" />
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-zinc-700" />
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-zinc-700" />
+                  <span className="ml-2 truncate font-mono text-[11px] text-muted-foreground sm:ml-3">
+                    liveit.studio / video-library
+                  </span>
+                </div>
+                <div className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-primary/40 bg-primary/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-primary">
+                  <span className="h-1.5 w-1.5 rounded-full bg-primary animate-live-pulse" />
+                  ON AIR
+                </div>
+              </div>
+
+              {/* Mockup Body */}
+              <div className="grid md:grid-cols-[190px_1fr]">
+                {/* Mock Sidebar */}
+                <div className="hidden md:flex flex-col border-r border-border bg-sidebar/70 p-3 space-y-1">
+                  <div className="mb-3 px-2 py-1">
+                    <BrandLogo />
+                  </div>
+                  {[
+                    { label: "Video Library", active: true },
+                    { label: "Dashboard", active: false },
+                    { label: "Schedule", active: false },
+                    { label: "Destinations", active: false },
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      className={`rounded-md px-2.5 py-1.5 text-xs font-medium ${
+                        item.active
+                          ? "border border-border bg-secondary text-foreground"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      {item.label}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Mock Main Control Area */}
+                <div className="p-4 sm:p-6 space-y-5 bg-background/60">
+                  {/* Live Monitor Frame */}
+                  <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+                    <div className="relative aspect-video overflow-hidden rounded-xl border border-primary/30 bg-zinc-950 p-4 flex flex-col justify-between">
+                      <div className="absolute inset-0 studio-grid opacity-50" />
+                      <div className="relative flex items-center justify-between">
+                        <span className="inline-flex items-center gap-1.5 rounded-md bg-primary/20 border border-primary/40 px-2 py-0.5 font-mono text-[10px] font-semibold text-primary">
+                          <span className="h-1.5 w-1.5 rounded-full bg-primary animate-live-pulse" />
+                          LIVE · LOOP
+                        </span>
+                        <span className="rounded bg-black/60 px-2 py-0.5 font-mono text-[10px] text-zinc-300">
+                          rtmp://a.rtmp.youtube.com
+                        </span>
+                      </div>
+                      <div className="relative flex flex-col items-center justify-center gap-2 text-center my-auto">
+                        <div className="flex h-11 w-11 items-center justify-center rounded-full border border-primary/40 bg-primary/15 text-primary">
+                          <Radio className="h-5 w-5" />
+                        </div>
+                        <p className="text-sm font-medium text-white">
+                          Late Night Lo-Fi Radio — 24/7 Study Beats
+                        </p>
+                      </div>
+                      <div className="relative flex items-center justify-between text-[11px] font-mono text-zinc-400">
+                        <span>FLV · Stream Copy</span>
+                        <span className="inline-flex items-center gap-1 text-emerald-400">
+                          <ShieldCheck className="h-3 w-3" /> Key Encrypted
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Mock Asset Queue */}
+                    <div className="flex flex-col gap-3">
+                      <div className="rounded-xl border border-primary/30 bg-card p-3.5 space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold text-foreground truncate">
+                            Lo-Fi Rain Loop (4h)
+                          </span>
+                          <span className="font-mono text-[10px] text-primary">LIVE</span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+                          <div className="h-full w-3/4 rounded-full bg-primary" />
+                        </div>
+                        <div className="flex items-center justify-between pt-0.5">
+                          <span className="font-mono text-[10px] text-muted-foreground">
+                            YouTube RTMP
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded bg-destructive/15 px-2 py-0.5 text-[10px] font-medium text-destructive">
+                            <Square className="h-2.5 w-2.5" /> Stop Live
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-border bg-card p-3.5 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="flex items-center gap-2 text-xs font-medium text-foreground">
+                            <Film className="h-3.5 w-3.5 text-muted-foreground" />
+                            Fireplace Ambience 4K
+                          </span>
+                          <span className="font-mono text-[10px] text-emerald-400">READY</span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono text-[10px] text-muted-foreground">
+                            02:00:00
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded bg-secondary px-2 py-0.5 text-[10px] font-medium text-foreground">
+                            <Play className="h-2.5 w-2.5" /> Go Live
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-border bg-card p-3.5 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="flex items-center gap-2 text-xs font-medium text-foreground">
+                            <Film className="h-3.5 w-3.5 text-muted-foreground" />
+                            Deep Focus Synth Mix
+                          </span>
+                          <span className="font-mono text-[10px] text-emerald-400">READY</span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono text-[10px] text-muted-foreground">
+                            01:30:00
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded bg-secondary px-2 py-0.5 text-[10px] font-medium text-foreground">
+                            <Play className="h-2.5 w-2.5" /> Go Live
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Features Section */}
-      <section className="py-20 px-4 bg-card">
-        <div className="container mx-auto">
-          <h2 className="text-3xl font-bold text-center text-foreground mb-12">Everything You Need to Stream</h2>
-          <div className="grid md:grid-cols-3 gap-8">
-            <Card>
-              <CardHeader>
-                <Calendar className="h-12 w-12 text-primary mb-4" />
-                <CardTitle>Easy Booking</CardTitle>
-                <CardDescription>Schedule your streaming slots with our intuitive calendar interface</CardDescription>
-              </CardHeader>
-            </Card>
+      {/* How It Works */}
+      <section id="how-it-works" className="border-b border-border py-20 sm:py-24">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="max-w-xl">
+            <p className="font-mono text-xs font-medium uppercase tracking-widest text-primary">
+              Workflow
+            </p>
+            <h2 className="mt-2 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+              From video file to live channel in three steps
+            </h2>
+          </div>
 
-            <Card>
-              <CardHeader>
-                <Video className="h-12 w-12 text-primary mb-4" />
-                <CardTitle>Professional Studio</CardTitle>
-                <CardDescription>Full-featured streaming studio with camera, mic, and screen sharing</CardDescription>
-              </CardHeader>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <Users className="h-12 w-12 text-primary mb-4" />
-                <CardTitle>Live Interaction</CardTitle>
-                <CardDescription>Engage with your audience through live chat and viewer analytics</CardDescription>
-              </CardHeader>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <Zap className="h-12 w-12 text-primary mb-4" />
-                <CardTitle>Instant Setup</CardTitle>
-                <CardDescription>Connect your YouTube account and start streaming in minutes</CardDescription>
-              </CardHeader>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <Shield className="h-12 w-12 text-primary mb-4" />
-                <CardTitle>Secure & Reliable</CardTitle>
-                <CardDescription>Enterprise-grade security with 99.9% uptime guarantee</CardDescription>
-              </CardHeader>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <Clock className="h-12 w-12 text-primary mb-4" />
-                <CardTitle>24/7 Support</CardTitle>
-                <CardDescription>Round-the-clock technical support for all your streaming needs</CardDescription>
-              </CardHeader>
-            </Card>
+          <div className="mt-12 grid gap-6 md:grid-cols-3">
+            {steps.map((step) => {
+              const Icon = step.icon
+              return (
+                <div
+                  key={step.number}
+                  className="rounded-2xl border border-border bg-card p-6 transition-colors hover:border-primary/30"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-secondary text-foreground">
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    <span className="font-mono text-xs font-medium text-muted-foreground">
+                      {step.number}
+                    </span>
+                  </div>
+                  <h3 className="mt-5 text-base font-semibold text-foreground">{step.title}</h3>
+                  <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+                    {step.description}
+                  </p>
+                </div>
+              )
+            })}
           </div>
         </div>
       </section>
 
-      {/* CTA Section */}
-      <section className="py-20 px-4">
-        <div className="container mx-auto text-center">
-          <h2 className="text-3xl font-bold text-foreground mb-6">Ready to Start Your Streaming Journey?</h2>
-          <p className="text-xl text-muted-foreground mb-8 max-w-2xl mx-auto">
-            Join thousands of content creators who trust StreamLive for their professional streaming needs.
+      {/* Features Grid */}
+      <section id="features" className="border-b border-border py-20 sm:py-24">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="max-w-xl">
+            <p className="font-mono text-xs font-medium uppercase tracking-widest text-primary">
+              Architecture
+            </p>
+            <h2 className="mt-2 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+              Everything you need for continuous cloud streaming
+            </h2>
+          </div>
+
+          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {features.map((feature) => {
+              const Icon = feature.icon
+              return (
+                <div
+                  key={feature.title}
+                  className="rounded-xl border border-border bg-card p-6 transition-colors hover:border-primary/30"
+                >
+                  <div className="mb-4 flex h-9 w-9 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary">
+                    <Icon className="h-4 w-4" />
+                  </div>
+                  <h3 className="text-sm font-semibold text-foreground">{feature.title}</h3>
+                  <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+                    {feature.description}
+                  </p>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* CTA Band */}
+      <section className="relative overflow-hidden py-20 sm:py-24 studio-glow">
+        <div className="mx-auto max-w-3xl px-4 text-center sm:px-6">
+          <h2 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl text-balance">
+            Launch your first 24/7 YouTube stream today
+          </h2>
+          <p className="mx-auto mt-4 max-w-xl text-base text-muted-foreground">
+            Sign in with Google, upload a pre-recorded video, and manage your broadcasts from a
+            focused dark-first creator studio.
           </p>
-          <Link href="/signup">
-            <Button size="lg" className="text-lg px-8 py-3">
-              Get Started Free
+          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <Button asChild size="lg" className="w-full sm:w-auto px-8">
+              <Link href="/signup">
+                Get Started Free
+                <ArrowRight className="ml-1.5 h-4 w-4" />
+              </Link>
             </Button>
-          </Link>
+            <Button asChild variant="outline" size="lg" className="w-full sm:w-auto bg-card/60">
+              <Link href="/signin">Sign In</Link>
+            </Button>
+          </div>
         </div>
       </section>
 
       {/* Footer */}
-      <footer className="border-t border-border bg-card py-8 px-4">
-        <div className="container mx-auto text-center text-muted-foreground">
-          <p>&copy; 2024 StreamLive. All rights reserved.</p>
+      <footer className="border-t border-border bg-sidebar py-8">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 sm:flex-row sm:px-6">
+          <BrandLogo />
+          <div className="flex items-center gap-6 text-xs text-muted-foreground">
+            <Link href="/#features" className="hover:text-foreground transition-colors">
+              Features
+            </Link>
+            <Link href="/pricing" className="hover:text-foreground transition-colors">
+              Pricing
+            </Link>
+            <Link href="/signin" className="hover:text-foreground transition-colors">
+              Sign In
+            </Link>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            &copy; {new Date().getFullYear()} LiveIt. All rights reserved.
+          </p>
         </div>
       </footer>
     </div>

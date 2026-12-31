@@ -10,8 +10,9 @@ import "./globals.css"
 import { SessionProvider } from "next-auth/react"
 
 export const metadata: Metadata = {
-  title: "StreamLive - Live-to-YouTube Booking Service",
-  description: "Professional live streaming booking service for content creators",
+  title: "LiveIt — 24/7 Cloud Live Streaming for YouTube",
+  description:
+    "Upload pre-recorded videos and broadcast 24/7 to YouTube from the cloud. No local computer required.",
 }
 
 export default function RootLayout({

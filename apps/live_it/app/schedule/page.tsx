@@ -419,7 +419,8 @@ function Schedule() {
               </p>
               <p>
                 Allow at least 90 seconds for event setup. The worker prepares
-                media one minute before the start.
+                media based on file size. Schedule large playlists well in
+                advance.
               </p>
               <Button disabled={busy || reading}>Schedule broadcast</Button>
             </form>

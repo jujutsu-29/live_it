@@ -229,3 +229,12 @@ async function transfer(media: Media[], signal: AbortSignal) {
   }
   return files;
 }
+
+// Budget for a cold cache. Files may be evicted or another worker may claim the booking.
+export async function preparationTime(keys: string[], start: Date) {
+  const items = await metadata([...new Set(keys)], AbortSignal.timeout(120000));
+  const bytes = items.reduce((total, item) => total + item.size, 0);
+  const mbps = Math.max(1, Number(process.env.MEDIA_DOWNLOAD_MBPS) || 100);
+  const transferMs = Math.ceil((bytes * 8) / (mbps * 1000));
+  return new Date(+start - Math.ceil(transferMs * 1.5) - 60000);
+}

@@ -1,12 +1,20 @@
 import { db, decrypt } from "@liveit/db";
+import { preparationTime } from "./media.js";
 import { addStreamJob } from "./queue.js";
 
 export async function dispatchDue(now = new Date()) {
   const due = await db.broadcast.findMany({
     where: {
       status: "scheduled",
-      OR: [{ eventState: null }, { eventState: "ready" }],
-      startsAt: { lte: new Date(+now + 60000) },
+      AND: [
+        { OR: [{ eventState: null }, { eventState: "ready" }] },
+        {
+          OR: [
+            { prepareAt: { lte: now } },
+            { startsAt: { lte: new Date(+now + 60000) } },
+          ],
+        },
+      ],
     },
     orderBy: { startsAt: "asc" },
     take: 50,
@@ -40,16 +48,7 @@ export async function dispatchDue(now = new Date()) {
         !video.user.streamKey
       )
         throw Error("Source unavailable");
-      const keys: string[] = [];
-      for (const track of booking.tracks ?? []) {
-        const item = await db.video.findFirst({
-          where: { id: track, userId, status: { not: "deleted" } },
-          select: { s3Key: true },
-        });
-        if (!item?.s3Key?.startsWith("uploads/" + userId + "/sg-"))
-          throw Error("Missing track");
-        keys.push(item.s3Key);
-      }
+      const keys = await ownedKeys(userId, booking.tracks ?? []);
       const streamKey = await decrypt(
         booking.eventState ? (booking.eventKey ?? "") : video.user.streamKey,
       );
@@ -83,5 +82,66 @@ export async function pollSchedule() {
     console.error("Schedule polling failed");
   } finally {
     setTimeout(pollSchedule, 1000);
+  }
+}
+
+async function ownedKeys(userId: string, ids: string[]) {
+  if (!ids.length) return [];
+  const rows = await db.video.findMany({
+    where: { id: { in: ids }, userId, status: { not: "deleted" } },
+    select: { id: true, s3Key: true },
+  });
+  const map = new Map(rows.map((v) => [v.id, v.s3Key]));
+  return ids.map((id) => {
+    const key = map.get(id);
+    if (!key?.startsWith("uploads/" + userId + "/sg-"))
+      throw Error("Unavailable media");
+    return key;
+  });
+}
+
+// Keep storage lookups off the one-second dispatch path.
+export async function planUpcoming(now = new Date()) {
+  const bookings = await db.broadcast.findMany({
+    where: {
+      status: "scheduled",
+      prepareAt: null,
+      startsAt: { lte: new Date(+now + 86400000) },
+    },
+    select: {
+      id: true,
+      userId: true,
+      videoId: true,
+      tracks: true,
+      startsAt: true,
+    },
+    orderBy: { startsAt: "asc" },
+    take: 20,
+  });
+  for (const { id, userId, videoId, tracks, startsAt } of bookings) {
+    let prepareAt: Date;
+    try {
+      const keys = await ownedKeys(userId, [videoId, ...tracks]);
+      prepareAt = await preparationTime(keys, startsAt);
+    } catch {
+      // Recheck inaccessible objects in the download path with a conservative lead.
+      prepareAt = new Date(+startsAt - 3600000);
+    }
+    await db.broadcast.updateMany({
+      where: { id, status: "scheduled", prepareAt: null },
+      data: { prepareAt },
+    });
+  }
+  return bookings.length;
+}
+
+export async function pollPlans() {
+  let delay = 30000;
+  try {
+    if ((await planUpcoming()) === 20) delay = 1000;
+  } catch {
+    console.error("Media planning failed");
+  } finally {
+    setTimeout(pollPlans, delay);
   }
 }

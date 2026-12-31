@@ -37,7 +37,7 @@ function setup() {
       }),
     },
     video: {
-      findMany: () => [{ id: "video" }],
+      findMany: () => [{ id: "video", s3Key: "uploads/u/sg-video" }],
       findFirst: () => ({
         s3Key: "uploads/u/sg-video",
         user: { streamKey: "encrypted" },
@@ -64,6 +64,7 @@ function setup() {
           ...data,
           settings: templates[data.settingsId],
           eventState: "ready",
+          prepareAt: null,
           eventKey: "encrypted",
           id: String(rows.length),
           status: "scheduled",
@@ -73,7 +74,12 @@ function setup() {
       },
       findMany: ({ where }) =>
         rows.filter(
-          (r) => r.status === where.status && r.startsAt <= where.startsAt.lte,
+          (r) =>
+            r.status === where.status &&
+            (where.AND
+              ? r.startsAt <= where.AND[1].OR[1].startsAt.lte ||
+                (r.prepareAt && r.prepareAt <= where.AND[1].OR[0].prepareAt.lte)
+              : !r.prepareAt && r.startsAt <= where.startsAt.lte),
         ),
       updateMany: ({ where, data }) => {
         const match = rows.filter((r) =>
@@ -92,6 +98,9 @@ function setup() {
     },
   };
   const deps = {
+    "./media.js": {
+      preparationTime: async (keys, start) => new Date(+start - 100000),
+    },
     "@liveit/db": { db, decrypt: () => "test-stream-key" },
     "@/lib/auth": { auth: () => ({ user: { id: "u" } }) },
     "@/lib/youtube": { YOUTUBE_OAUTH_PROVIDER: "youtube-live" },
@@ -342,4 +351,15 @@ test("failed YouTube stream creation removes the unfinished event", async () => 
   );
   assert.equal(calls[2].method, "DELETE");
   assert.match(calls[2].url, /liveBroadcasts[?]id=event/);
+});
+
+test("planned lead dispatches earlier than the one-minute fallback", async () => {
+  const { time, book, planUpcoming, dispatchDue, jobs } = setup();
+  await book();
+  await planUpcoming();
+  await dispatchDue(new Date(time - 100001));
+  assert.equal(jobs.length, 0);
+  await dispatchDue(new Date(time - 100000));
+  assert.equal(jobs.length, 1);
+  assert.equal(+jobs[0].startsAt, time);
 });

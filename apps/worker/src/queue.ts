@@ -40,8 +40,36 @@ async function run(entry: RunningJob) {
   const { job, abort } = entry;
   const files: string[] = [];
   let timeout: NodeJS.Timeout | undefined;
+  let check: NodeJS.Timeout | undefined;
+  let checking = false;
+  let timedOut = false;
   try {
-    timeout = setTimeout(() => abort.abort(), 20 * 60 * 1000);
+    const deadline = job.startsAt
+      ? Math.min(+job.startsAt + 60000, job.endsAt?.getTime() ?? Infinity)
+      : Date.now() + 20 * 60 * 1000;
+    if (deadline <= Date.now()) throw Error("Missed preparation deadline");
+    timeout = setTimeout(() => {
+      timedOut = true;
+      abort.abort();
+    }, deadline - Date.now());
+    if (job.broadcastId) {
+      const id = job.broadcastId;
+      check = setInterval(async () => {
+        if (checking) return;
+        checking = true;
+        try {
+          const row = await db.broadcast.findUnique({
+            where: { id },
+            select: { status: true },
+          });
+          if (check && row?.status !== "preparing") abort.abort();
+        } catch {
+          /* The conditional claim still blocks a cancelled booking. */
+        } finally {
+          checking = false;
+        }
+      }, 15000);
+    }
     files.push(
       ...(await downloadPlaylist(
         [job.s3Key, ...(job.keys ?? [])],
@@ -64,12 +92,15 @@ async function run(entry: RunningJob) {
       // Reserve the last second for the database round trip. No ingest before the deadline.
       const at = +job.startsAt;
       async function waitUntil(target: number) {
-        while (Date.now() < target)
+        while (!abort.signal.aborted && Date.now() < target)
           await new Promise((resolve) =>
-            setTimeout(resolve, target - Date.now()),
+            setTimeout(resolve, Math.min(10000, target - Date.now())),
           );
       }
       await waitUntil(at - 1000);
+      if (check) clearInterval(check);
+      check = undefined;
+      abort.signal.throwIfAborted();
       const claim = await db.broadcast.updateMany({
         where: { id: job.broadcastId, status: "preparing" },
         data: { status: "starting" },
@@ -148,6 +179,8 @@ async function run(entry: RunningJob) {
         })
         .catch(() => {});
   } finally {
+    if (check) clearInterval(check);
+    check = undefined;
     if (timeout) clearTimeout(timeout);
     if (job.endsAt && abort.signal.aborted && entry.child)
       await db.video
@@ -163,7 +196,9 @@ async function run(entry: RunningJob) {
       await db.broadcast
         .updateMany({
           where: { id: job.broadcastId, status: { not: "cancelled" } },
-          data: { status: abort.signal.aborted ? "stopped" : "failed" },
+          data: {
+            status: abort.signal.aborted && !timedOut ? "stopped" : "failed",
+          },
         })
         .catch(() => console.error("Schedule status update failed"));
     if (running.get(job.id) === entry) running.delete(job.id);

@@ -23,7 +23,7 @@ function setup(t, overrides = {}) {
         assert.equal(cmd.input.IfMatch, state.etag);
         return { Body: Readable.from(["abc"]) };
       }
-      return { ETag: state.etag, ContentLength: 3 };
+      return { ETag: state.etag, ContentLength: state.size ?? 3 };
     }
   }
   const deps = {
@@ -42,9 +42,10 @@ function setup(t, overrides = {}) {
     },
   ).outputText;
   const impl = {};
-  new Function("require", "exports", code)(
+  new Function("require", "exports", "process", code)(
     (id) => deps[id] ?? require(id),
     impl,
+    { env: overrides.env ?? {} },
   );
   return Object.assign(state, impl, {
     downloadVideo: async (key) =>
@@ -164,4 +165,23 @@ test("abort stops retries", async (t) => {
     name: "AbortError",
   });
   assert.equal(m.gets, 1);
+});
+
+test("5 GB needs eleven minutes at 100 Mbps and repeated tracks count once", async (t) => {
+  const m = setup(t);
+  m.size = 5000000000;
+  const start = new Date();
+  const prep = await m.preparationTime(["uploads/a", "uploads/a"], start);
+  assert.equal(+start - prep, 660000);
+  assert.equal(m.gets, 0);
+});
+
+test("slower configured throughput increases the preparation window", async (t) => {
+  const m = setup(t, { env: { MEDIA_DOWNLOAD_MBPS: "50" } });
+  m.size = 5000000000;
+  const start = new Date();
+  assert.equal(
+    +start - (await m.preparationTime(["uploads/a"], start)),
+    1260000,
+  );
 });

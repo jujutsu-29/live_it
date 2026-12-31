@@ -50,7 +50,7 @@
   --card-foreground: #fafafa;
   --popover: #15151c;
   --popover-foreground: #fafafa;
-  --primary: #f43f5e;
+  --primary: #e11d48;
   --primary-foreground: #ffffff;
   --secondary: #181820;
   --secondary-foreground: #f4f4f5;
@@ -62,15 +62,15 @@
   --destructive-foreground: #ffffff;
   --border: #23232e;
   --input: #23232e;
-  --ring: #f43f5e;
-  --chart-1: #f43f5e;
+  --ring: #e11d48;
+  --chart-1: #e11d48;
   --chart-2: #10b981;
   --chart-3: #f59e0b;
   --chart-4: #38bdf8;
   --chart-5: #a78bfa;
   --sidebar: #0c0c0f;
   --sidebar-foreground: #f4f4f5;
-  --sidebar-primary: #f43f5e;
+  --sidebar-primary: #e11d48;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #181820;
   --sidebar-accent-foreground: #fafafa;

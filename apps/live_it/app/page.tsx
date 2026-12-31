@@ -24,21 +24,21 @@ const steps = [
     number: "01",
     title: "Upload your video",
     description:
-      "Drop an MP4, WEBM, or MOV file straight into encrypted S3 storage with automatic thumbnail preview.",
+      "Drop an MP4, WEBM, or MOV file straight into your cloud video library with automatic thumbnail previews.",
     icon: Upload,
   },
   {
     number: "02",
-    title: "Connect YouTube key",
+    title: "Connect YouTube",
     description:
-      "Paste your YouTube RTMP stream key once. It stays encrypted in your workspace and ready for instant broadcasts.",
+      "Paste your YouTube stream key once. It stays safely protected in your studio and ready for instant broadcasts.",
     icon: KeyRound,
   },
   {
     number: "03",
     title: "Go live 24/7",
     description:
-      "Trigger a cloud FFmpeg worker to loop your video continuously to YouTube — close your laptop and stay live.",
+      "Start a cloud broadcast with one click to loop your video continuously on YouTube — close your laptop and stay live.",
     icon: Radio,
   },
 ]
@@ -46,28 +46,28 @@ const steps = [
 const features = [
   {
     icon: Cloud,
-    title: "Cloud FFmpeg Workers",
-    description: "Dedicated server-side streaming loops your asset over RTMP without touching your local machine.",
+    title: "Always-On Cloud Streaming",
+    description: "Your videos stream continuously from the cloud so you can keep streaming with your computer off.",
   },
   {
     icon: Lock,
-    title: "Encrypted Stream Keys",
-    description: "Your YouTube ingest keys are encrypted at rest and masked across the studio interface.",
+    title: "Secure Stream Key Protection",
+    description: "Your YouTube stream keys are safely encrypted and kept hidden throughout your studio.",
   },
   {
     icon: Zap,
     title: "One-Click Go Live & Stop",
-    description: "Launch or end a broadcast directly from your video library with real-time live state tracking.",
+    description: "Start or stop a broadcast directly from your video library and track your live status in real time.",
   },
   {
     icon: Library,
-    title: "S3 Media Library",
-    description: "Organize pre-recorded streams, filter by readiness status, and manage assets up to 5 GB each.",
+    title: "Cloud Video Library",
+    description: "Organize pre-recorded videos, see what is ready to stream, and upload files up to 5 GB each.",
   },
   {
     icon: Cpu,
-    title: "Zero Local CPU Usage",
-    description: "No OBS left open overnight, no home Wi-Fi drops, and no overheating laptops.",
+    title: "No Computer Required",
+    description: "No streaming software left open overnight, no home Wi-Fi drops, and no overheating laptops.",
   },
   {
     icon: Repeat,
@@ -88,7 +88,7 @@ export default function LandingPage() {
           <div className="mx-auto max-w-3xl text-center animate-slide-up">
             <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-border bg-card/80 px-3 py-1 font-mono text-[11px] font-medium text-muted-foreground backdrop-blur-sm">
               <span className="h-1.5 w-1.5 rounded-full bg-primary animate-live-pulse" />
-              <span>24/7 Cloud RTMP Streaming for YouTube</span>
+              <span>24/7 YouTube Live Streaming from the Cloud</span>
             </div>
 
             <h1 className="text-4xl font-semibold tracking-tight text-foreground sm:text-5xl md:text-6xl leading-[1.08]">
@@ -97,8 +97,8 @@ export default function LandingPage() {
             </h1>
 
             <p className="mx-auto mt-6 max-w-2xl text-base text-muted-foreground sm:text-lg text-pretty leading-relaxed">
-              Upload your video once, add your encrypted YouTube stream key, and let LiveIt run
-              a continuous cloud broadcast — even when your computer is turned off.
+              Upload your video once, add your YouTube stream key, and let LiveIt run a continuous
+              24/7 broadcast — even when your computer is turned off.
             </p>
 
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -176,7 +176,7 @@ export default function LandingPage() {
                           LIVE · LOOP
                         </span>
                         <span className="rounded bg-black/60 px-2 py-0.5 font-mono text-[10px] text-zinc-300">
-                          rtmp://a.rtmp.youtube.com
+                          YouTube Live
                         </span>
                       </div>
                       <div className="relative flex flex-col items-center justify-center gap-2 text-center my-auto">
@@ -188,9 +188,9 @@ export default function LandingPage() {
                         </p>
                       </div>
                       <div className="relative flex items-center justify-between text-[11px] font-mono text-zinc-400">
-                        <span>FLV · Stream Copy</span>
+                        <span>1080p · Cloud Stream</span>
                         <span className="inline-flex items-center gap-1 text-emerald-400">
-                          <ShieldCheck className="h-3 w-3" /> Key Encrypted
+                          <ShieldCheck className="h-3 w-3" /> Key Protected
                         </span>
                       </div>
                     </div>
@@ -209,7 +209,7 @@ export default function LandingPage() {
                         </div>
                         <div className="flex items-center justify-between pt-0.5">
                           <span className="font-mono text-[10px] text-muted-foreground">
-                            YouTube RTMP
+                            YouTube Live
                           </span>
                           <span className="inline-flex items-center gap-1 rounded bg-destructive/15 px-2 py-0.5 text-[10px] font-medium text-destructive">
                             <Square className="h-2.5 w-2.5" /> Stop Live
@@ -305,7 +305,7 @@ export default function LandingPage() {
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="max-w-xl">
             <p className="font-mono text-xs font-medium uppercase tracking-widest text-primary">
-              Architecture
+              Features
             </p>
             <h2 className="mt-2 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
               Everything you need for continuous cloud streaming
@@ -341,8 +341,8 @@ export default function LandingPage() {
             Launch your first 24/7 YouTube stream today
           </h2>
           <p className="mx-auto mt-4 max-w-xl text-base text-muted-foreground">
-            Sign in with Google, upload a pre-recorded video, and manage your broadcasts from a
-            focused dark-first creator studio.
+            Sign in with Google, upload a pre-recorded video, and run your 24/7 broadcasts from one
+            simple creator studio.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Button asChild size="lg" className="w-full sm:w-auto px-8">

@@ -11,9 +11,9 @@ import { useToast } from "@/hooks/use-toast"
 
 const AUTH_ERROR_MESSAGES: Record<string, { title: string; description: string }> = {
   Configuration: {
-    title: "Authentication configuration error",
+    title: "Sign-up temporarily unavailable",
     description:
-      "The server could not complete Google sign-up. Please verify AUTH_SECRET, Google OAuth credentials, database connectivity, and allowed callback URLs.",
+      "We couldn't complete Google sign-up right now. Please try again in a few minutes or contact support if the problem continues.",
   },
   AccessDenied: {
     title: "Access denied",
@@ -21,11 +21,11 @@ const AUTH_ERROR_MESSAGES: Record<string, { title: string; description: string }
   },
   OAuthSignin: {
     title: "Could not start Google sign-up",
-    description: "Unable to initiate the Google OAuth flow. Please try again in a moment.",
+    description: "We couldn't connect to Google right now. Please try again in a moment.",
   },
   OAuthCallbackError: {
     title: "Google sign-up failed",
-    description: "The sign-up callback returned an error. Please try again.",
+    description: "Something interrupted your Google sign-up. Please try again.",
   },
   OAuthAccountNotLinked: {
     title: "Account already linked",
@@ -138,15 +138,15 @@ function SignUpContent() {
           <ul className="space-y-2 border-t border-border pt-4 text-xs text-muted-foreground">
             <li className="flex items-center gap-2">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-              Direct encrypted uploads to S3 storage
+              Cloud video library with secure uploads
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-              Cloud FFmpeg workers — no local PC needed
+              Keep streaming 24/7 with your computer off
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-              Encrypted YouTube RTMP stream keys
+              Secure YouTube stream key protection
             </li>
           </ul>
 

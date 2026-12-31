@@ -43,6 +43,7 @@ import { useToast } from "@/hooks/use-toast"
 import { fetchVideos } from "@/lib/actions/videos"
 import { getUserStreamKey } from "@/lib/actions/user"
 import { decrypt } from "@/lib/actions/crypto"
+import { features } from "@/lib/features"
 import { cn } from "@/lib/utils"
 
 interface UploadedVideo {
@@ -821,15 +822,17 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                           </Button>
                         )}
 
-                        <Button
-                          variant="outline"
-                          size="icon"
-                          onClick={() => handleDownload(video)}
-                          className="h-8 w-8 shrink-0 bg-transparent text-muted-foreground hover:text-foreground"
-                          aria-label={`Download ${video.title}`}
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                        </Button>
+                        {features.videoDownload && (
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            onClick={() => handleDownload(video)}
+                            className="h-8 w-8 shrink-0 bg-transparent text-muted-foreground hover:text-foreground"
+                            aria-label={`Download ${video.title}`}
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
                         <Button
                           variant="outline"
                           size="icon"
@@ -939,15 +942,17 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                           {isRowLoading ? "Starting…" : "Go Live"}
                         </Button>
                       )}
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        onClick={() => handleDownload(video)}
-                        className="h-8 w-8 bg-transparent text-muted-foreground hover:text-foreground"
-                        aria-label={`Download ${video.title}`}
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                      </Button>
+                      {features.videoDownload && (
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          onClick={() => handleDownload(video)}
+                          className="h-8 w-8 bg-transparent text-muted-foreground hover:text-foreground"
+                          aria-label={`Download ${video.title}`}
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
                       <Button
                         variant="outline"
                         size="icon"

@@ -20,6 +20,7 @@ import {
   User,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { features, isStaging, type FeatureFlag } from "@/lib/features"
 import { BrandLogo } from "@/components/brand-logo"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -45,15 +46,20 @@ interface NavItem {
   name: string
   href: string
   icon: typeof Library
+  feature?: FeatureFlag
 }
 
-const workspaceNav: NavItem[] = [
+const allWorkspaceNav: NavItem[] = [
   { name: "Video Library", href: "/video-library", icon: Library },
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { name: "Schedule", href: "/schedule", icon: CalendarClock },
-  { name: "Studio", href: "/studio", icon: Radio },
-  { name: "YouTube Links", href: "/youtube-links", icon: Link2 },
+  { name: "Schedule", href: "/schedule", icon: CalendarClock, feature: "schedule" },
+  { name: "Studio", href: "/studio", icon: Radio, feature: "studio" },
+  { name: "YouTube Links", href: "/youtube-links", icon: Link2, feature: "youtubeLinks" },
 ]
+
+const workspaceNav: NavItem[] = allWorkspaceNav.filter(
+  (item) => !item.feature || features[item.feature],
+)
 
 const accountNav: NavItem[] = [
   { name: "Destinations & Profile", href: "/profile", icon: KeyRound },
@@ -414,6 +420,16 @@ export function AppShell({
           </div>
 
           <div className="flex shrink-0 items-center gap-2.5">
+            {isStaging && (
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400"
+                title="Staging environment — beta features enabled"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500 dark:bg-amber-400" />
+                STAGING
+              </span>
+            )}
+
             {liveStatus && (
               <div
                 className={cn(

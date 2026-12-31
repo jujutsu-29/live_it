@@ -19,10 +19,10 @@ const tiers = [
     href: "/signup",
     featured: false,
     features: [
-      "1 active YouTube RTMP channel",
-      "Direct S3 video uploads",
-      "Single-video infinite looping",
-      "Encrypted stream key storage",
+      "1 active 24/7 YouTube channel",
+      "Cloud video library uploads",
+      "Continuous single-video looping",
+      "Secure stream key protection",
     ],
   },
   {
@@ -35,11 +35,11 @@ const tiers = [
     featured: true,
     badge: "Most Popular",
     features: [
-      "1080p 24/7 cloud streaming",
-      "Expanded S3 media storage",
-      "Scheduled start & stop windows",
-      "Priority worker restart recovery",
-      "Email & status notifications",
+      "Full HD 1080p 24/7 live streaming",
+      "Expanded cloud video library",
+      "Scheduled broadcasts (auto start & stop)",
+      "Automatic stream recovery",
+      "Stream status & email alerts",
     ],
   },
   {
@@ -51,11 +51,11 @@ const tiers = [
     href: "/signup",
     featured: false,
     features: [
-      "Multiple concurrent 24/7 channels",
-      "Multi-destination RTMP fan-out",
-      "Playlist looping & live swapping",
-      "Dedicated ingest observability",
-      "Priority engineering support",
+      "Multiple 24/7 channels at once",
+      "Multi-platform streaming",
+      "Playlist looping & live video switching",
+      "Live stream health monitoring",
+      "Priority creator support",
     ],
   },
 ]
@@ -64,17 +64,17 @@ const faqs = [
   {
     title: "Does my computer need to stay on?",
     description:
-      "No. LiveIt runs FFmpeg broadcasting on cloud workers, so your YouTube stream stays live even when your laptop is asleep or offline.",
+      "No. LiveIt broadcasts directly from the cloud, so your YouTube stream stays live 24/7 even when your computer is asleep or turned off.",
   },
   {
     title: "Are billing tiers enforced yet?",
     description:
-      "LiveIt is currently in open beta while we finalize cloud billing and plan quotas. You can test the core library-to-YouTube workflow today.",
+      "LiveIt is currently in open beta while we finalize paid plans and limits. You can upload your videos and start streaming to YouTube for free today.",
   },
   {
     title: "How is my YouTube stream key protected?",
     description:
-      "Stream keys are encrypted before being saved in PostgreSQL, masked inside the dashboard, and only decrypted inside the broadcast pipeline.",
+      "Your stream key is encrypted before it is saved, hidden in your dashboard, and used solely to connect your live broadcast to YouTube.",
   },
 ]
 
@@ -90,7 +90,7 @@ function PricingContent() {
           Plans that scale with your broadcast hours
         </h2>
         <p className="mt-3 text-sm text-muted-foreground sm:text-base">
-          Predictable pricing for always-on cloud streaming — no surprise GPU bills or home bandwidth limits.
+          Predictable pricing for always-on cloud streaming — no expensive hardware, no home internet limits, and no surprises.
         </p>
       </div>
 

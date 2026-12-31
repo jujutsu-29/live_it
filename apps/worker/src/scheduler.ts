@@ -1,0 +1,65 @@
+import { db, decrypt } from "@liveit/db";
+import { addStreamJob } from "./queue.js";
+
+export async function dispatchDue(now = new Date()) {
+  const due = await db.broadcast.findMany({
+    where: { status: "scheduled", startsAt: { lte: now } },
+    orderBy: { startsAt: "asc" },
+    take: 50,
+  });
+  for (const booking of due) {
+    const { id, userId, videoId, channelId } = booking;
+    // Cancellation and competing workers use the same conditional transition.
+    const claim = await db.broadcast.updateMany({
+      where: { id, status: "scheduled" },
+      data: { status: "starting", pendingOwner: null },
+    });
+    if (!claim.count) continue;
+    try {
+      if (now.getTime() - booking.startsAt.getTime() > 60000)
+        throw Error("Missed start");
+      const video = await db.video.findFirst({
+        where: {
+          id: videoId,
+          userId,
+          status: { notIn: ["deleted", "streaming"] },
+          user: {
+            accounts: {
+              some: { provider: "youtube-live", providerAccountId: channelId },
+            },
+          },
+        },
+        select: { s3Key: true, user: { select: { streamKey: true } } },
+      });
+      if (
+        !video?.s3Key?.startsWith("uploads/" + userId + "/sg-") ||
+        !video.user.streamKey
+      )
+        throw Error("Source unavailable");
+      const streamKey = await decrypt(video.user.streamKey);
+      if (
+        !/^[A-Za-z0-9_-]{10,200}$/.test(streamKey) ||
+        !addStreamJob({
+          id: videoId,
+          userId,
+          s3Key: video.s3Key,
+          streamKey,
+          broadcastId: id,
+        })
+      )
+        throw Error("Cannot start");
+    } catch {
+      await db.broadcast.update({ where: { id }, data: { status: "failed" } });
+    }
+  }
+}
+
+export async function pollSchedule() {
+  try {
+    await dispatchDue();
+  } catch {
+    console.error("Schedule polling failed");
+  } finally {
+    setTimeout(pollSchedule, 5000);
+  }
+}

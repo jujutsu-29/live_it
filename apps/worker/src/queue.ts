@@ -2,7 +2,7 @@ import { db } from "@liveit/db";
 import { rm } from "node:fs/promises";
 import type { ChildProcess } from "node:child_process";
 import { downloadVideo,startStreaming } from "./stream.js";
-interface StreamJob {id:string;userId:string;s3Key:string;streamKey:string}
+interface StreamJob {id:string;userId:string;s3Key:string;streamKey:string;broadcastId?:string}
 interface RunningJob {job:StreamJob;abort:AbortController;child?:ChildProcess;done?:Promise<void>}
 const running=new Map<string,RunningJob>();
 export function hasStreamJob(id:string){return running.has(id)}
@@ -30,6 +30,7 @@ async function run(entry:RunningJob){
     await new Promise<void>((resolve,reject)=>{child.once("spawn",resolve);child.once("error",reject)});
     if(abort.signal.aborted){child.kill("SIGKILL");await exited.catch(()=>{});return}
     await db.video.updateMany({where:{id:job.id,userId:job.userId},data:{status:"streaming",live_startedAt:new Date(),live_stoppedAt:null}});
+    if(job.broadcastId) await db.broadcast.update({where:{id:job.broadcastId},data:{status:"streaming"}});
     await exited;
     if(!abort.signal.aborted) await db.video.updateMany({where:{id:job.id,userId:job.userId},data:{status:"failed",live_stoppedAt:new Date()}});
   }catch{
@@ -38,6 +39,7 @@ async function run(entry:RunningJob){
   }finally{
     if(timeout)clearTimeout(timeout);
     if(file)await rm(file,{force:true}).catch(()=>{});
+    if(job.broadcastId) await db.broadcast.update({where:{id:job.broadcastId},data:{status:abort.signal.aborted?"stopped":"failed"}}).catch(()=>console.error("Schedule status update failed"));
     running.delete(job.id);
   }
 }

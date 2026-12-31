@@ -72,6 +72,20 @@ enum JobStatus {
   failed
 }
 
+model Broadcast {
+  id String @id @default(cuid())
+  userId String
+  videoId String
+  channelId String
+  startsAt DateTime @db.Timestamptz(3)
+  status String @default("scheduled")
+  // Unique while scheduled, released on cancellation or dispatch.
+  pendingOwner String? @unique
+
+  @@unique([userId, startsAt])
+  @@index([status, startsAt])
+}
+
 model VideoJob {
   id        Int      @id @default(autoincrement())
   videoId   String

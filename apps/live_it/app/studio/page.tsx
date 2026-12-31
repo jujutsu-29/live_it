@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
-import { Navigation } from "@/components/navigation"
+import { AppShell } from "@/components/app-shell"
 import { AuthGuard } from "@/components/auth-guard"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -416,39 +416,25 @@ export default function StudioPage() {
 
   return (
     <AuthGuard>
-      <div className="min-h-screen bg-background">
-        <Navigation />
-
-        <main className="container mx-auto px-4 py-6">
-          <div className="mb-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <h1 className="text-3xl font-bold text-foreground mb-2">Studio</h1>
-                <p className="text-muted-foreground">Manage your live stream and interact with your audience.</p>
-              </div>
-              <div className="flex items-center space-x-4">
-                {streamStatus.isLive && (
-                  <Badge variant="destructive" className="animate-pulse">
-                    <div className="w-2 h-2 bg-red-500 rounded-full mr-2"></div>
-                    LIVE
-                  </Badge>
-                )}
-                {streamStatus.youtubeConnected ? (
-                  <Badge variant="default" className="bg-green-500/10 text-green-500 border-green-500/20">
-                    <CheckCircle className="w-3 h-3 mr-1" />
-                    YouTube Connected
-                  </Badge>
-                ) : (
-                  <Badge variant="outline" className="bg-yellow-500/10 text-yellow-500 border-yellow-500/20">
-                    <AlertCircle className="w-3 h-3 mr-1" />
-                    YouTube Disconnected
-                  </Badge>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="grid lg:grid-cols-4 gap-6">
+      <AppShell
+        title="Studio"
+        description="Manage your live stream preview and broadcast controls."
+        liveStatus={{ isLive: streamStatus.isLive }}
+        headerActions={
+          streamStatus.youtubeConnected ? (
+            <Badge variant="outline" className="hidden sm:inline-flex border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+              <CheckCircle className="w-3 h-3 mr-1" />
+              YouTube Connected
+            </Badge>
+          ) : (
+            <Badge variant="outline" className="hidden sm:inline-flex border-amber-500/30 bg-amber-500/10 text-amber-400">
+              <AlertCircle className="w-3 h-3 mr-1" />
+              YouTube Disconnected
+            </Badge>
+          )
+        }
+      >
+        <div className="grid lg:grid-cols-4 gap-6">
             {/* Video Preview */}
             <div className="lg:col-span-2 space-y-6">
               <Card>
@@ -737,9 +723,8 @@ export default function StudioPage() {
                 </CardContent>
               </Card>
             </div>
-          </div>
-        </main>
-      </div>
+        </div>
+      </AppShell>
     </AuthGuard>
   )
 }

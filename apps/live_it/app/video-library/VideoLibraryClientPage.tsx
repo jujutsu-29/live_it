@@ -1,48 +1,150 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { Navigation } from "@/components/navigation"
+import { useEffect, useMemo, useState } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { useSession } from "next-auth/react"
+import axios from "axios"
+import {
+  AlertCircle,
+  Clock,
+  Download,
+  Film,
+  Grid3X3,
+  KeyRound,
+  Library,
+  List,
+  Play,
+  Radio,
+  Search,
+  Square,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react"
+import { AppShell } from "@/components/app-shell"
 import { AuthGuard } from "@/components/auth-guard"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { VideoUploadDialog } from "@/components/video-upload-dialog"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Badge } from "@/components/ui/badge"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Library, Search, Download, Trash2, Eye, Clock, HardDrive, Filter, Square, Play, Upload } from "lucide-react"
+import { Skeleton } from "@/components/ui/skeleton"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { useToast } from "@/hooks/use-toast"
-import { useSession } from "next-auth/react"
-// import { redirect } from "next/navigation"
-import { useRouter } from "next/navigation"
 import { fetchVideos } from "@/lib/actions/videos"
-import axios from "axios"
 import { getUserStreamKey } from "@/lib/actions/user"
-import { VideoUploadDialog } from "@/components/video-upload-dialog"
 import { decrypt } from "@/lib/actions/crypto"
-import Loading from "./loading"
+import { cn } from "@/lib/utils"
 
 interface UploadedVideo {
-  title: string;
-  id: string;
-  url: string | null;
-  description: string | null;
-  addedDate: Date;
-  thumbnail: string | null;
+  title: string
+  id: string
+  url: string | null
+  description: string | null
+  addedDate: Date | string
+  thumbnail: string | null
   status: "active" | "deleted" | "streaming" | "stopped" | "failed"
-  duration: number | null;
+  duration: number | null
+  size?: string | null
+  live_startedAt?: Date | string | null
 }
 
 interface VideoLibraryClientProps {
-  s3BucketName: string;
-  s3Region: string;
+  s3BucketName: string
+  s3Region: string
 }
 
-export default function VideoLibraryPage(s3Values: VideoLibraryClientProps) {
+type FilterStatus = "all" | "active" | "streaming" | "stopped" | "failed"
+type ViewMode = "grid" | "list"
+
+const STATUS_TABS: { value: FilterStatus; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "active", label: "Ready" },
+  { value: "streaming", label: "Live" },
+  { value: "stopped", label: "Stopped" },
+  { value: "failed", label: "Failed" },
+]
+
+function formatDuration(seconds: number) {
+  if (!seconds || seconds <= 0) return "—"
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor((seconds % 3600) / 60)
+  const secs = Math.floor(seconds % 60)
+
+  if (hours > 0) {
+    return `${hours}:${minutes.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`
+  }
+  return `${minutes}:${secs.toString().padStart(2, "0")}`
+}
+
+function getStatusBadgeMeta(status: UploadedVideo["status"], isLive: boolean) {
+  if (isLive || status === "streaming") {
+    return {
+      label: "ON AIR",
+      className:
+        "border-primary/50 bg-primary/20 text-primary backdrop-blur-md",
+      dotClass: "bg-primary animate-live-pulse",
+    }
+  }
+  switch (status) {
+    case "active":
+      return {
+        label: "Ready",
+        className:
+          "border-emerald-500/30 bg-emerald-500/15 text-emerald-400 backdrop-blur-md",
+        dotClass: "bg-emerald-400",
+      }
+    case "stopped":
+      return {
+        label: "Stopped",
+        className:
+          "border-amber-500/30 bg-amber-500/15 text-amber-400 backdrop-blur-md",
+        dotClass: "bg-amber-400",
+      }
+    case "failed":
+      return {
+        label: "Failed",
+        className:
+          "border-rose-500/30 bg-rose-500/15 text-rose-400 backdrop-blur-md",
+        dotClass: "bg-rose-400",
+      }
+    default:
+      return {
+        label: status,
+        className: "border-border bg-secondary/80 text-muted-foreground",
+        dotClass: "bg-muted-foreground",
+      }
+  }
+}
+
+export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibraryClientProps) {
   const { toast } = useToast()
+  const router = useRouter()
+  const { data: session, status } = useSession()
+  const user = session?.user
+  const userId = user?.id
+
   const [searchQuery, setSearchQuery] = useState("")
-  const [filterStatus, setFilterStatus] = useState<string>("all")
+  const [filterStatus, setFilterStatus] = useState<FilterStatus>("all")
+  const [viewMode, setViewMode] = useState<ViewMode>("grid")
   const [streamKey, setStreamKey] = useState<string | null>(null)
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false)
-  const [isKeyLoading, setIsKeyLoading] = useState(true);
+  const [isKeyLoading, setIsKeyLoading] = useState(true)
+  const [isVideosLoading, setIsVideosLoading] = useState(true)
+  const [videos, setVideos] = useState<UploadedVideo[]>([])
+  const [failedThumbnails, setFailedThumbnails] = useState<Record<string, boolean>>({})
+  const [deleteTarget, setDeleteTarget] = useState<UploadedVideo | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [loadingStreamId, setLoadingStreamId] = useState<string | null>(null)
   const [liveStreams, setLiveStreams] = useState<
     Record<
       string,
@@ -54,172 +156,203 @@ export default function VideoLibraryPage(s3Values: VideoLibraryClientProps) {
     >
   >({})
 
-  const router = useRouter()
-  const [loadingStreamId, setLoadingStreamId] = useState<string | null>(null)
+  useEffect(() => {
+    if (status === "unauthenticated") {
+      router.push("/signin")
+    }
+  }, [status, router])
 
+  useEffect(() => {
+    if (!userId) return
+    let cancelled = false
+    setIsKeyLoading(true)
 
-  const [videos, setVideos] = useState<UploadedVideo[]>([])
+    const loadKey = async () => {
+      try {
+        const res = await getUserStreamKey(userId)
+        if (!cancelled) {
+          setStreamKey(res?.streamKey || "")
+        }
+      } catch {
+        if (!cancelled) {
+          setStreamKey(null)
+        }
+      } finally {
+        if (!cancelled) {
+          setIsKeyLoading(false)
+        }
+      }
+    }
 
-  const isAnyStreamLive = Object.keys(liveStreams).length > 0;
+    void loadKey()
+    return () => {
+      cancelled = true
+    }
+  }, [userId])
+
+  useEffect(() => {
+    if (!userId) return
+    let cancelled = false
+    setIsVideosLoading(true)
+
+    const load = async () => {
+      try {
+        const result = await fetchVideos(userId)
+        if (!cancelled) {
+          setVideos(result)
+        }
+      } catch {
+        if (!cancelled) {
+          toast({
+            title: "Unable to load library",
+            description: "Please refresh the page to try again.",
+            variant: "destructive",
+          })
+        }
+      } finally {
+        if (!cancelled) {
+          setIsVideosLoading(false)
+        }
+      }
+    }
+
+    void load()
+    return () => {
+      cancelled = true
+    }
+  }, [userId, toast])
+
+  useEffect(() => {
+    const streamingVideo = videos.find((v) => v.status === "streaming")
+    if (streamingVideo) {
+      setLiveStreams({
+        [streamingVideo.id]: {
+          youtubeUrl: "#",
+          streamId: "active-on-load",
+          startedAt: streamingVideo.live_startedAt
+            ? new Date(streamingVideo.live_startedAt).toISOString()
+            : new Date().toISOString(),
+        },
+      })
+    } else {
+      setLiveStreams({})
+    }
+  }, [videos])
+
+  const isAnyStreamLive = Object.keys(liveStreams).length > 0
+  const activeLiveVideo = useMemo(
+    () => videos.find((v) => Boolean(liveStreams[v.id]) || v.status === "streaming"),
+    [videos, liveStreams],
+  )
+
+  const counts = useMemo(() => {
+    return {
+      all: videos.length,
+      active: videos.filter((v) => v.status === "active").length,
+      streaming: videos.filter((v) => Boolean(liveStreams[v.id]) || v.status === "streaming").length,
+      stopped: videos.filter((v) => v.status === "stopped").length,
+      failed: videos.filter((v) => v.status === "failed").length,
+    }
+  }, [videos, liveStreams])
+
+  const totalDuration = useMemo(
+    () => videos.reduce((acc, v) => acc + (v.duration || 0), 0),
+    [videos],
+  )
+
+  const filteredVideos = useMemo(() => {
+    return videos.filter((video) => {
+      const matchesSearch = video.title?.toLowerCase().includes(searchQuery.toLowerCase())
+      const isLive = Boolean(liveStreams[video.id]) || video.status === "streaming"
+      const matchesFilter =
+        filterStatus === "all" ||
+        (filterStatus === "streaming" ? isLive : video.status === filterStatus)
+      return matchesSearch && matchesFilter
+    })
+  }, [videos, searchQuery, filterStatus, liveStreams])
 
   const handleUploadSuccess = (newVideo: UploadedVideo) => {
-    // console.log("New video uploaded:", newVideo);
-    const titleForToast = newVideo.title || "Untitled Video";
+    const titleForToast = newVideo.title || "Untitled Video"
     setVideos((prev) => [newVideo, ...prev])
     toast({
       title: "Video Added",
-      description: `${titleForToast} has been added to your library and is being processed`,
+      description: `${titleForToast} has been added to your library and is ready to broadcast.`,
     })
   }
 
-  // console.log("S3 Bucket Name:", s3Values);
-  // console.log("S3 Region:", s3Region);
-  const formatDuration = (seconds: number) => {
-    const hours = Math.floor(seconds / 3600)
-    const minutes = Math.floor((seconds % 3600) / 60)
-    const secs = seconds % 60
-
-    if (hours > 0) {
-      return `${hours}:${minutes.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return
+    setIsDeleting(true)
+    try {
+      await axios.post("/api/worker/delete-video", { id: deleteTarget.id })
+      setVideos((prev) => prev.filter((video) => video.id !== deleteTarget.id))
+      toast({
+        title: "Video Deleted",
+        description: `"${deleteTarget.title}" has been removed from your library.`,
+      })
+      setDeleteTarget(null)
+    } catch {
+      toast({
+        title: "Delete Failed",
+        description: "Could not delete the video right now. Please try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setIsDeleting(false)
     }
-    return `${minutes}:${secs.toString().padStart(2, "0")}`
-  }
-
-  const formatFileSize = (bytes: number) => {
-    const mb = bytes / (1024 * 1024)
-    if (mb >= 1024) {
-      return `${(mb / 1024).toFixed(2)} GB`
-    }
-    return `${mb.toFixed(2)} MB`
-  }
-
-
-
-  const getStatusColor = (status: UploadedVideo["status"]) => {
-    switch (status) {
-      case "active":
-        return "bg-green-500/10 text-green-500 border-green-500/20"
-      case "streaming":
-        return "bg-blue-500/10 text-blue-500 border-blue-500/20"
-      case "deleted":
-        return "bg-red-500/10 text-red-500 border-red-500/20"
-      case "stopped":
-        return "bg-yellow-500/10 text-yellow-500 border-yellow-500/20"
-      case "failed":
-        return "bg-red-500/10 text-red-500 border-red-500/20"
-      default:
-        return "bg-muted text-muted-foreground"
-    }
-  }
-
-  const { data: session, status } = useSession()
-  const user = session?.user;
-
-
-
-  const userId = session?.user?.id;
-
-  useEffect(() => {
-    if (!userId) return;
-    setIsKeyLoading(true);
-    const loadKey = async () => {
-      try {
-        const res = await getUserStreamKey(userId);
-        // console.log("res coming from load key call ", res);
-        let key = "";
-        if(res?.streamKey) {
-          key = res.streamKey;
-        }
-        setStreamKey(key);
-        // console.log("value of key is this ", key);
-      } catch (e) {
-        // console.log("error in loading key ", e);
-        setStreamKey(null);
-      }
-      finally {
-      setIsKeyLoading(false); 
-    }
-    };
-    if (userId) {
-      // console.log("load key function called");
-      loadKey();
-      // console.log("load key function executed");
-    }
-  }, [session]);
-
-  const handleDeleteVideo = async (id: string) => {
-    const res = await axios.post("/api/worker/delete-video", { id });
-    console.log("Delete video response:", res.data);
-    setVideos(videos.filter((video) => video.id !== id))
-    toast({
-      title: "Video Deleted",
-      description: "The video has been removed from your library",
-    })
   }
 
   const handleDownload = (video: UploadedVideo) => {
     toast({
       title: "Download Started",
-      description: `Downloading ${video.title}`,
+      description: `Preparing ${video.title}…`,
     })
   }
 
   const handleStartStream = async (video: UploadedVideo) => {
     try {
-      console.log("Stream start trying");
       setLoadingStreamId(video.id)
 
-      console.log("Current stream key:", streamKey);
-      // if(!streamKey) {
-      //   toast({ title: "Stream Key Missing", description: "Please set up your stream key in your profile settings.", variant: "destructive" as any })
-      //   return router.push("/profile");
-      // }
-      // if (!streamKey) {
-      //   throw Error("No stream key found")
-      // }
-      const decryptedStreamKey = await decrypt(streamKey || "");
-      console.log("decrypted stream key is this sarr ", decryptedStreamKey);
-
       if (!streamKey) {
-      toast({ title: "Stream Key Missing", description: "Could not find your stream key. Please set it in your profile.", variant: "destructive" as any });
-      setLoadingStreamId(null);
-      return; 
-    }
-      const { data } = await axios.post(
-        `/api/worker/start-stream`,
-        { id: video.id, streamKey: decryptedStreamKey }
-      )
-      // const { data } = await axios.post(
-      //   `http://localhost:4000/start-stream`,
-      //   { id: video.id, streamKey: decryptedStreamKey }
-      // )
+        toast({
+          title: "Stream Key Missing",
+          description: "Please add your YouTube stream key in Destinations & Profile.",
+          variant: "destructive",
+        })
+        return
+      }
 
-      console.log("Start stream response data:", data);
-      // const res = await fetch("/api/start-stream", {
-      //   method: "POST",
+      const decryptedStreamKey = await decrypt(streamKey)
+      const { data } = await axios.post("/api/worker/start-stream", {
+        id: video.id,
+        streamKey: decryptedStreamKey,
+      })
+
       if (!data || data.error) throw new Error("Failed to start stream")
+
       setLiveStreams((prev) => ({
         ...prev,
         [video.id]: {
           youtubeUrl: data.youtubeUrl,
           streamId: data.streamId,
-          startedAt: data.startedAt,
+          startedAt: data.startedAt || new Date().toISOString(),
         },
       }))
 
-      setVideos(prevVideos =>
-        prevVideos.map(v =>
-          v.id === video.id ? { ...v, status: "streaming" } : v
-        )
-      );
+      setVideos((prevVideos) =>
+        prevVideos.map((v) => (v.id === video.id ? { ...v, status: "streaming" } : v)),
+      )
 
       toast({
-        title: "Stream started",
-        description: "You're live now.",
+        title: "Broadcast Queued",
+        description: `"${video.title}" is going live to YouTube.`,
       })
-    } catch (e) {
-      console.log("error in representing stream ", e);
-      toast({ title: "Unable to start stream", description: "Please try again.", variant: "destructive" as any })
+    } catch {
+      toast({
+        title: "Unable to start stream",
+        description: "Please verify your YouTube stream key and try again.",
+        variant: "destructive",
+      })
     } finally {
       setLoadingStreamId(null)
     }
@@ -227,332 +360,649 @@ export default function VideoLibraryPage(s3Values: VideoLibraryClientProps) {
 
   const handleStopStream = async (video: UploadedVideo) => {
     try {
-      console.log("Stream stop trying");
       setLoadingStreamId(video.id)
-      const { data } = await axios.post(
-        `/api/worker/stop-stream`,
-        { id: video.id }
-      )
+      const { data } = await axios.post("/api/worker/stop-stream", { id: video.id })
 
-      console.log("Stop stream response data:", data);
-      if (data.error) throw new Error("Failed to stop stream")
-      // remove from live map
+      if (data?.error) throw new Error("Failed to stop stream")
+
       setLiveStreams((prev) => {
         const next = { ...prev }
         delete next[video.id]
         return next
       })
 
-      setVideos(prevVideos =>
-        prevVideos.map(v =>
-          v.id === video.id ? { ...v, status: "stopped" } : v
-        )
-      );
+      setVideos((prevVideos) =>
+        prevVideos.map((v) => (v.id === video.id ? { ...v, status: "stopped" } : v)),
+      )
 
       toast({
-        title: "Stream ended",
-        description: "We’ve generated a summary for your stream.",
+        title: "Stream Stopped",
+        description: `"${video.title}" broadcast has ended.`,
       })
-    } catch (e) {
-      console.log("Error in stopping stream ", e);
-      toast({ title: "Unable to stop stream", description: "Please try again.", variant: "destructive" as any })
+    } catch {
+      toast({
+        title: "Unable to stop stream",
+        description: "Please try again.",
+        variant: "destructive",
+      })
     } finally {
       setLoadingStreamId(null)
     }
   }
 
-  const filteredVideos = videos.filter((video) => {
-    const matchesSearch =
-      video.title?.toLowerCase().includes(searchQuery.toLowerCase())
-    // ||      video.filename.toLowerCase().includes(searchQuery.toLowerCase())
-    const matchesFilter = filterStatus === "all" || video.status === filterStatus
-    return matchesSearch && matchesFilter
-  })
-
-  // const imageValue = `{https://${s3Values.s3BucketName}.s3.${s3Values.s3Region}.amazonaws.com/uploads/${userId}/${filteredVideos.thumbnail}}`
-  // const imageValue = `{https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/uploads/${userId}/${filteredVideos.thumbnail}}`
-  // console.log("image value is this ", imageValue);
-  // const totalSize = videos.reduce((acc, video) => acc + video.fileSize, 0)
-  // const totalViews = videos.reduce((acc, video) => acc + video.views, 0)
-
-
-  useEffect(() => {
-    const load = async () => {
-      const result = await fetchVideos(userId || "");
-      setVideos(result);
-    };
-    if (userId) load();
-  }, [userId]);
-
-  useEffect(() => {
-    const streamingVideo = videos.find(v => v.status === "streaming");
-
-    if (streamingVideo) {
-      setLiveStreams({
-        [streamingVideo.id]: {
-          youtubeUrl: "#", 
-          streamId: "active-on-load", 
-          startedAt: (streamingVideo as any).live_startedAt || new Date().toISOString()
-        }
-      });
-    } else {
-      setLiveStreams({});
+  const getThumbnailSrc = (video: UploadedVideo) => {
+    if (!video.thumbnail || !s3BucketName || !s3Region || failedThumbnails[video.id]) {
+      return null
     }
-  }, [videos]);
-
-  if (status === "loading") {
-    // You can replace this with a proper loading spinner
-    return <div><Loading/></div>;
+    return `https://${s3BucketName}.s3.${s3Region}.amazonaws.com/${video.thumbnail}`
   }
 
-  // 4. NOW, your original check will work correctly
-  if (status === "unauthenticated" || !session || !user || !user.id) {
-    return router.push("/signin");
-  }
+  const hasFilters = searchQuery.trim().length > 0 || filterStatus !== "all"
 
   return (
     <AuthGuard>
-      <div className="min-h-screen bg-background transition-colors duration-300">
-        <Navigation />
-
-        <main className="container mx-auto px-4 py-8 animate-fade-in">
-          {/* <div className="mb-8 animate-slide-up">
-            <h1 className="text-3xl font-bold text-foreground mb-2">Video Library</h1>
-            <p className="text-muted-foreground">Manage all your uploaded videos</p>
-          </div> */}
-
-          <div className="mb-8 animate-slide-up flex items-center justify-between">
-            <div>
-              <h1 className="text-3xl font-bold text-foreground mb-2">Video Library</h1>
-              <p className="text-muted-foreground">Manage all your uploaded videos</p>
-            </div>
-            <Button onClick={() => setUploadDialogOpen(true)} className="hover-lift animate-scale-in">
-              <Upload className="h-4 w-4 mr-2" />
-              Upload Video
-            </Button>
-          </div>
-
-          {/* Stats Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-            <Card className="hover-lift animate-stagger">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Total Videos</CardTitle>
-                <Library className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{videos.length}</div>
-                <p className="text-xs text-muted-foreground">
-                  {videos.filter((v) => v.status === "active").length} ready to stream
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="hover-lift animate-stagger">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Storage Used</CardTitle>
-                <HardDrive className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                {/* <div className="text-2xl font-bold">{formatFileSize(totalSize)}</div> */}
-                <p className="text-xs text-muted-foreground">Across all videos</p>
-              </CardContent>
-            </Card>
-
-            {/* <Card className="hover-lift animate-stagger">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Total Views</CardTitle>
-                <Eye className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{totalViews.toLocaleString()}</div>
-                <p className="text-xs text-muted-foreground">+15% from last month</p>
-              </CardContent>
-            </Card> */}
-          </div>
-
-          {/* Search and Filter */}
-          <Card className="mb-8 hover-lift animate-scale-in">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Filter className="h-5 w-5 text-primary" />
-                Search & Filter
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-col sm:flex-row gap-4">
-                <div className="flex-1 relative">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Search videos by title or filename..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-10 bg-background"
-                  />
+      <AppShell
+        title="Video Library"
+        description="Upload pre-recorded assets and broadcast 24/7 to YouTube."
+        liveStatus={{ isLive: isAnyStreamLive, label: activeLiveVideo?.title }}
+        headerActions={
+          <Button size="sm" onClick={() => setUploadDialogOpen(true)} className="h-8 gap-1.5">
+            <Upload className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Upload Video</span>
+            <span className="sm:hidden">Upload</span>
+          </Button>
+        }
+      >
+        <div className="space-y-6">
+          {/* Broadcast Readiness / Active Live Banner */}
+          {isKeyLoading ? (
+            <Skeleton className="h-14 w-full rounded-xl" />
+          ) : !streamKey ? (
+            <div className="flex flex-col gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3">
+                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/15 text-amber-400">
+                  <KeyRound className="h-4 w-4" />
                 </div>
-                <Select value={filterStatus} onValueChange={setFilterStatus}>
-                  <SelectTrigger className="w-full sm:w-[180px] bg-background">
-                    <SelectValue placeholder="Filter by status" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Status</SelectItem>
-                    <SelectItem value="ready">Ready</SelectItem>
-                    <SelectItem value="processing">Processing</SelectItem>
-                    <SelectItem value="failed">Failed</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Video Grid */}
-          <Card className="hover-lift animate-slide-up">
-            <CardHeader>
-              <CardTitle>Your Videos ({filteredVideos.length})</CardTitle>
-              <CardDescription>All your uploaded videos</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {filteredVideos.length === 0 ? (
-                <div className="text-center py-12">
-                  <Library className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                  <h3 className="text-lg font-medium text-foreground mb-2">No videos found</h3>
-                  <p className="text-muted-foreground">
-                    {searchQuery || filterStatus !== "all"
-                      ? "Try adjusting your search or filters"
-                      : "Upload your first video to get started"}
+                <div>
+                  <h2 className="text-sm font-medium text-foreground">
+                    YouTube stream key not configured
+                  </h2>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Add your encrypted YouTube RTMP stream key before launching a live broadcast.
                   </p>
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {filteredVideos.map((video, index) => (
-                    <div
-                      key={video.id}
-                      className="border border-border rounded-lg overflow-hidden bg-card hover:border-primary/50 transition-all duration-200 animate-stagger"
-                      style={{ animationDelay: `${index * 0.1}s` }}
+              </div>
+              <Button
+                asChild
+                size="sm"
+                variant="outline"
+                className="shrink-0 border-amber-500/40 bg-background/60 text-amber-300 hover:bg-amber-500/20 hover:text-amber-200"
+              >
+                <Link href="/profile">Configure Stream Key</Link>
+              </Button>
+            </div>
+          ) : isAnyStreamLive && activeLiveVideo ? (
+            <div className="flex flex-col gap-3 rounded-xl border border-primary/40 bg-primary/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/40 bg-primary/20 text-primary">
+                  <Radio className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/20 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-primary">
+                      <span className="h-1.5 w-1.5 rounded-full bg-primary animate-live-pulse" />
+                      ON AIR
+                    </span>
+                    <span className="font-mono text-[11px] text-muted-foreground">
+                      Started{" "}
+                      {new Date(
+                        liveStreams[activeLiveVideo.id]?.startedAt || Date.now(),
+                      ).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    </span>
+                  </div>
+                  <p className="truncate text-sm font-medium text-foreground mt-0.5">
+                    {activeLiveVideo.title}
+                  </p>
+                </div>
+              </div>
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={() => void handleStopStream(activeLiveVideo)}
+                disabled={loadingStreamId === activeLiveVideo.id}
+                className="shrink-0"
+              >
+                <Square className="mr-1.5 h-3.5 w-3.5" />
+                {loadingStreamId === activeLiveVideo.id ? "Stopping…" : "Stop Stream"}
+              </Button>
+            </div>
+          ) : null}
+
+          {/* Studio KPI Strip */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-xl border border-border bg-card p-5 transition-colors hover:border-border/80">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                  Total Assets
+                </span>
+                <Library className="h-4 w-4 text-muted-foreground" />
+              </div>
+              <div className="mt-2.5 font-mono text-2xl font-semibold tabular-nums text-foreground">
+                {isVideosLoading ? "—" : videos.length}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {counts.active} ready to broadcast
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-border bg-card p-5 transition-colors hover:border-border/80">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                  Broadcast Status
+                </span>
+                <Radio
+                  className={cn(
+                    "h-4 w-4",
+                    isAnyStreamLive ? "text-primary" : "text-muted-foreground",
+                  )}
+                />
+              </div>
+              <div
+                className={cn(
+                  "mt-2.5 font-mono text-2xl font-semibold tracking-tight",
+                  isAnyStreamLive ? "text-primary" : "text-foreground",
+                )}
+              >
+                {isAnyStreamLive ? "ON AIR" : "Standby"}
+              </div>
+              <p className="mt-1 truncate text-xs text-muted-foreground">
+                {activeLiveVideo ? activeLiveVideo.title : "1 cloud channel available"}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-border bg-card p-5 transition-colors hover:border-border/80">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                  Library Runtime
+                </span>
+                <Clock className="h-4 w-4 text-muted-foreground" />
+              </div>
+              <div className="mt-2.5 font-mono text-2xl font-semibold tabular-nums text-foreground">
+                {isVideosLoading ? "—" : formatDuration(totalDuration)}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {totalDuration > 0 ? "Combined video duration" : "Metadata pending ingestion"}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-border bg-card p-5 transition-colors hover:border-border/80">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                  YouTube RTMP
+                </span>
+                <KeyRound
+                  className={cn(
+                    "h-4 w-4",
+                    streamKey ? "text-emerald-400" : "text-amber-400",
+                  )}
+                />
+              </div>
+              <div
+                className={cn(
+                  "mt-2.5 font-mono text-2xl font-semibold",
+                  isKeyLoading
+                    ? "text-muted-foreground"
+                    : streamKey
+                      ? "text-emerald-400"
+                      : "text-amber-400",
+                )}
+              >
+                {isKeyLoading ? "—" : streamKey ? "Connected" : "Setup"}
+              </div>
+              <Link
+                href="/profile"
+                className="mt-1 inline-block text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+              >
+                {streamKey ? "Manage stream key" : "Add stream key →"}
+              </Link>
+            </div>
+          </div>
+
+          {/* Media Toolbar */}
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="relative w-full lg:max-w-sm">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                placeholder="Search videos by title…"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="h-9 bg-card pl-9 pr-8"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  aria-label="Clear search"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              {/* Status Filter Tabs */}
+              <div className="flex items-center gap-1 overflow-x-auto rounded-lg border border-border bg-card p-1">
+                {STATUS_TABS.map((tab) => {
+                  const active = filterStatus === tab.value
+                  const count = counts[tab.value]
+                  return (
+                    <button
+                      key={tab.value}
+                      type="button"
+                      onClick={() => setFilterStatus(tab.value)}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors",
+                        active
+                          ? "bg-secondary text-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
                     >
-                      <div className="relative aspect-video bg-muted">
+                      <span>{tab.label}</span>
+                      <span
+                        className={cn(
+                          "font-mono text-[10px] tabular-nums",
+                          active ? "text-foreground/80" : "text-muted-foreground/70",
+                        )}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+
+              {/* View Mode Switch */}
+              <div className="flex items-center rounded-lg border border-border bg-card p-1">
+                <button
+                  type="button"
+                  onClick={() => setViewMode("grid")}
+                  aria-label="Grid view"
+                  className={cn(
+                    "rounded-md p-1.5 transition-colors",
+                    viewMode === "grid"
+                      ? "bg-secondary text-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <Grid3X3 className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("list")}
+                  aria-label="List view"
+                  className={cn(
+                    "rounded-md p-1.5 transition-colors",
+                    viewMode === "list"
+                      ? "bg-secondary text-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <List className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Videos Area */}
+          {isVideosLoading ? (
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="overflow-hidden rounded-xl border border-border bg-card">
+                  <Skeleton className="aspect-video w-full rounded-none" />
+                  <div className="space-y-3 p-4">
+                    <Skeleton className="h-4 w-3/4" />
+                    <Skeleton className="h-3 w-1/3" />
+                    <div className="flex gap-2 pt-2">
+                      <Skeleton className="h-8 flex-1 rounded-md" />
+                      <Skeleton className="h-8 w-8 rounded-md" />
+                      <Skeleton className="h-8 w-8 rounded-md" />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : filteredVideos.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-border bg-card/40 px-6 py-16 text-center">
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-secondary text-muted-foreground">
+                {hasFilters ? (
+                  <AlertCircle className="h-5 w-5" />
+                ) : (
+                  <Film className="h-5 w-5" />
+                )}
+              </div>
+              <h3 className="text-base font-semibold text-foreground">
+                {hasFilters ? "No matching videos" : "Your media library is empty"}
+              </h3>
+              <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted-foreground">
+                {hasFilters
+                  ? "No videos match your current search query or status filter."
+                  : "Upload an MP4, WEBM, or MOV file to start broadcasting 24/7 to YouTube from the cloud."}
+              </p>
+              <div className="mt-6 flex items-center justify-center gap-3">
+                {hasFilters ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setSearchQuery("")
+                      setFilterStatus("all")
+                    }}
+                  >
+                    Clear Filters
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={() => setUploadDialogOpen(true)}>
+                    <Upload className="mr-2 h-4 w-4" />
+                    Upload Your First Video
+                  </Button>
+                )}
+              </div>
+            </div>
+          ) : viewMode === "grid" ? (
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+              {filteredVideos.map((video, index) => {
+                const isLive = Boolean(liveStreams[video.id])
+                const meta = getStatusBadgeMeta(video.status, isLive)
+                const thumbSrc = getThumbnailSrc(video)
+                const isRowLoading = loadingStreamId === video.id
+                const cannotStart =
+                  isKeyLoading || isAnyStreamLive || loadingStreamId !== null || !streamKey
+
+                return (
+                  <article
+                    key={video.id}
+                    className={cn(
+                      "group overflow-hidden rounded-xl border bg-card transition-colors duration-200 animate-stagger",
+                      isLive
+                        ? "border-primary/50 shadow-[0_0_0_1px_rgba(244,63,94,0.18)]"
+                        : "border-border hover:border-border/80 hover:border-primary/30",
+                    )}
+                    style={{ animationDelay: `${Math.min(index * 40, 240)}ms` }}
+                  >
+                    {/* 16:9 Thumbnail Frame */}
+                    <div className="relative aspect-video overflow-hidden bg-zinc-950">
+                      {thumbSrc ? (
                         <img
-                          // src={`{https://${s3BucketName.s3BucketName}.s3.${s3BucketName.s3Region}.amazonaws.com/uploads/${userId}/${video.thumbnail}` || "/placeholder.svg"}
-                          src={
-                            video.thumbnail && s3Values.s3BucketName && s3Values.s3Region
-                              ? `https://${s3Values.s3BucketName}.s3.${s3Values.s3Region}.amazonaws.com/${video.thumbnail}` // Just use video.thumbnail
-                              : "/placeholder.svg" // Fallback if thumbnail is missing
-                          }
+                          src={thumbSrc}
                           alt={video.title}
-                          className="w-full h-full object-cover"
+                          onError={() =>
+                            setFailedThumbnails((prev) => ({ ...prev, [video.id]: true }))
+                          }
+                          className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
                         />
-                        <div className="absolute bottom-2 right-2 bg-black/80 text-white text-xs px-2 py-1 rounded">
-                          {formatDuration(video.duration || 0)}
+                      ) : (
+                        <div className="flex h-full w-full flex-col items-center justify-center gap-2 studio-grid text-muted-foreground/60">
+                          <Film className="h-8 w-8" />
+                          <span className="font-mono text-[10px] uppercase tracking-wider">
+                            No preview
+                          </span>
                         </div>
-                        <Badge
-                          variant="outline"
-                          className={`absolute top-2 right-2 ${liveStreams[video.id]
-                            ? "bg-red-500/15 text-red-500 border-red-500/20"
-                            : getStatusColor(video.status)
-                            }`}
-                        >
-                          {liveStreams[video.id] ? "LIVE" : video.status}
-                        </Badge>
+                      )}
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "absolute left-2.5 top-2.5 gap-1.5 font-mono text-[10px] uppercase tracking-wider",
+                          meta.className,
+                        )}
+                      >
+                        <span className={cn("h-1.5 w-1.5 rounded-full", meta.dotClass)} />
+                        {meta.label}
+                      </Badge>
+
+                      {video.duration && video.duration > 0 ? (
+                        <span className="absolute bottom-2.5 right-2.5 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-white backdrop-blur-sm">
+                          {formatDuration(video.duration)}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {/* Card Details */}
+                    <div className="p-4 space-y-3.5">
+                      <div>
+                        <h3 className="line-clamp-1 text-sm font-semibold text-foreground">
+                          {video.title}
+                        </h3>
+                        <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="h-3 w-3" />
+                            {new Date(video.addedDate).toLocaleDateString(undefined, {
+                              month: "short",
+                              day: "numeric",
+                              year: "numeric",
+                            })}
+                          </span>
+                          {video.size && (
+                            <span className="font-mono text-[11px]">{video.size}</span>
+                          )}
+                        </div>
                       </div>
 
-                      <div className="p-4 space-y-3">
-                        <div>
-                          <h3 className="font-medium text-foreground mb-1 line-clamp-2">{video.title}</h3>
-                          <p className="text-xs text-muted-foreground">{video.title}</p>
-                        </div>
+                      <div className="flex items-center gap-2 pt-1">
+                        {isLive ? (
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => void handleStopStream(video)}
+                            disabled={isRowLoading}
+                            className="flex-1 h-8 text-xs font-medium"
+                          >
+                            <Square className="mr-1.5 h-3.5 w-3.5" />
+                            {isRowLoading ? "Stopping…" : "Stop Live"}
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            onClick={() => void handleStartStream(video)}
+                            disabled={cannotStart}
+                            title={
+                              !streamKey
+                                ? "Configure your YouTube stream key first"
+                                : isAnyStreamLive
+                                  ? "Stop the active stream before starting another"
+                                  : "Start 24/7 YouTube broadcast"
+                            }
+                            className="flex-1 h-8 text-xs font-medium"
+                          >
+                            <Play className="mr-1.5 h-3.5 w-3.5" />
+                            {isRowLoading ? "Starting…" : "Go Live"}
+                          </Button>
+                        )}
 
-                        <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                          <div className="flex items-center gap-1">
-                            <Clock className="h-3 w-3" />
-                            {new Date(video.addedDate).toLocaleDateString()}
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          onClick={() => handleDownload(video)}
+                          className="h-8 w-8 shrink-0 bg-transparent text-muted-foreground hover:text-foreground"
+                          aria-label={`Download ${video.title}`}
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          onClick={() => setDeleteTarget(video)}
+                          disabled={isLive}
+                          className="h-8 w-8 shrink-0 bg-transparent text-muted-foreground hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
+                          aria-label={`Delete ${video.title}`}
+                          title={isLive ? "Stop stream before deleting" : "Delete video"}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          ) : (
+            <div className="overflow-hidden rounded-xl border border-border bg-card divide-y divide-border">
+              {filteredVideos.map((video) => {
+                const isLive = Boolean(liveStreams[video.id])
+                const meta = getStatusBadgeMeta(video.status, isLive)
+                const thumbSrc = getThumbnailSrc(video)
+                const isRowLoading = loadingStreamId === video.id
+                const cannotStart =
+                  isKeyLoading || isAnyStreamLive || loadingStreamId !== null || !streamKey
+
+                return (
+                  <div
+                    key={video.id}
+                    className={cn(
+                      "flex flex-col gap-3 p-3.5 transition-colors sm:flex-row sm:items-center sm:justify-between",
+                      isLive ? "bg-primary/5" : "hover:bg-secondary/40",
+                    )}
+                  >
+                    <div className="flex min-w-0 items-center gap-3.5">
+                      <div className="relative h-14 w-24 shrink-0 overflow-hidden rounded-md border border-border bg-zinc-950">
+                        {thumbSrc ? (
+                          <img
+                            src={thumbSrc}
+                            alt={video.title}
+                            onError={() =>
+                              setFailedThumbnails((prev) => ({ ...prev, [video.id]: true }))
+                            }
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center text-muted-foreground/50">
+                            <Film className="h-4 w-4" />
                           </div>
-                          <div className="flex items-center gap-1">
-                          </div>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="truncate text-sm font-semibold text-foreground">
+                            {video.title}
+                          </h3>
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "gap-1 font-mono text-[10px] uppercase tracking-wider",
+                              meta.className,
+                            )}
+                          >
+                            <span className={cn("h-1.5 w-1.5 rounded-full", meta.dotClass)} />
+                            {meta.label}
+                          </Badge>
                         </div>
-
-                        <div className="flex items-center justify-between text-xs text-muted-foreground">
-                          {/* <span>{video.resolution}</span> */}
-                          {/* <span>{formatFileSize(video.fileSize)}</span> */}
-                        </div>
-
-                        {/* {liveStreams[video.id]?.youtubeUrl ? (
-                          <p className="text-xs">
-                            <a
-                              href={liveStreams[video.id].youtubeUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-primary underline"
-                            >
-                              View on YouTube
-                            </a>
-                          </p>
-                        ) : null} */}
-
-                        <div className="flex items-center gap-2 pt-2">
-
-                          {liveStreams[video.id] ? (
-                            <Button
-                              variant="destructive"
-                              size="sm"
-                              onClick={() => handleStopStream(video)}
-                              disabled={loadingStreamId === video.id}
-                              className="flex-1 hover-lift"
-                            >
-                              <Square className="h-4 w-4 mr-1" />
-                              {loadingStreamId === video.id ? "Stopping..." : "Stop Stream"}
-                            </Button>
-                          ) : (
-                            <Button
-                              size="sm"
-                              onClick={() => handleStartStream(video)}
-                              // disabled={video.status !== "streaming" || loadingStreamId === video.id}
-                              disabled={
-                                isKeyLoading ||
-                                isAnyStreamLive ||         // Disable if any stream is live
-                                loadingStreamId !== null  // Disable if any request is loading
-                                // || video.status !== "active" // Disable if video is not "active" (ready)
-                              }
-                              className="flex-1 hover-lift"
-                            >
-                              <Play className="h-4 w-4 mr-1" />
-                              {loadingStreamId === video.id ? "Starting..." : "Stream Now"}
-                            </Button>
+                        <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
+                          <span>
+                            {new Date(video.addedDate).toLocaleDateString(undefined, {
+                              month: "short",
+                              day: "numeric",
+                              year: "numeric",
+                            })}
+                          </span>
+                          <span className="font-mono text-[11px]">
+                            {formatDuration(video.duration || 0)}
+                          </span>
+                          {video.size && (
+                            <span className="font-mono text-[11px]">{video.size}</span>
                           )}
-
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleDownload(video)}
-                            // disabled={video.status !== "active"}
-                            className="flex-1 bg-transparent hover-lift"
-                          >
-                            <Download className="h-4 w-4 mr-1" />
-                            Download
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleDeleteVideo(video.id)}
-                            className="bg-transparent hover:bg-destructive/10 hover:text-destructive hover-lift"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
                         </div>
                       </div>
                     </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
 
-          <VideoUploadDialog
-            open={uploadDialogOpen}
-            onOpenChange={setUploadDialogOpen}
-            onUploadSuccess={handleUploadSuccess}
-            userId={userId || ""}
-          />
-        </main>
-      </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {isLive ? (
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          onClick={() => void handleStopStream(video)}
+                          disabled={isRowLoading}
+                          className="h-8 text-xs"
+                        >
+                          <Square className="mr-1.5 h-3.5 w-3.5" />
+                          {isRowLoading ? "Stopping…" : "Stop Live"}
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          onClick={() => void handleStartStream(video)}
+                          disabled={cannotStart}
+                          className="h-8 text-xs"
+                        >
+                          <Play className="mr-1.5 h-3.5 w-3.5" />
+                          {isRowLoading ? "Starting…" : "Go Live"}
+                        </Button>
+                      )}
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        onClick={() => handleDownload(video)}
+                        className="h-8 w-8 bg-transparent text-muted-foreground hover:text-foreground"
+                        aria-label={`Download ${video.title}`}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        onClick={() => setDeleteTarget(video)}
+                        disabled={isLive}
+                        className="h-8 w-8 bg-transparent text-muted-foreground hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
+                        aria-label={`Delete ${video.title}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Upload Dialog */}
+        <VideoUploadDialog
+          open={uploadDialogOpen}
+          onOpenChange={setUploadDialogOpen}
+          onUploadSuccess={handleUploadSuccess}
+          userId={userId || ""}
+        />
+
+        {/* Delete Confirmation Dialog */}
+        <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete video asset?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This will permanently remove{" "}
+                <span className="font-medium text-foreground">
+                  &ldquo;{deleteTarget?.title}&rdquo;
+                </span>{" "}
+                from your S3 library and database. This action cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={(e) => {
+                  e.preventDefault()
+                  void handleConfirmDelete()
+                }}
+                disabled={isDeleting}
+                className="bg-destructive text-white hover:bg-destructive/90"
+              >
+                {isDeleting ? "Deleting…" : "Delete Video"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </AppShell>
     </AuthGuard>
   )
 }

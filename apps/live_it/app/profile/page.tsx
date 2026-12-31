@@ -19,7 +19,7 @@ import { AuthGuard } from "@/components/auth-guard"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useToast } from "@/hooks/use-toast"
@@ -80,6 +80,9 @@ export default function ProfilePage() {
             youtubeUserName: handle,
           }))
           setSavedSnapshot({ streamKey: decryptedKey, youtubeUserName: handle })
+          if (!decryptedKey) {
+            setIsEditing(true)
+          }
         }
       } catch {
         if (!cancelled) {
@@ -174,10 +177,12 @@ export default function ProfilePage() {
         headerActions={
           isEditing ? (
             <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" onClick={handleCancel} disabled={isSaving} className="h-8 bg-transparent">
-                <X className="mr-1.5 h-3.5 w-3.5" />
-                Cancel
-              </Button>
+              {isKeyConfigured && (
+                <Button variant="outline" size="sm" onClick={handleCancel} disabled={isSaving} className="h-8 bg-transparent">
+                  <X className="mr-1.5 h-3.5 w-3.5" />
+                  Cancel
+                </Button>
+              )}
               <Button size="sm" onClick={() => void handleSave()} disabled={isSaving} className="h-8">
                 <Save className="mr-1.5 h-3.5 w-3.5" />
                 {isSaving ? "Saving…" : "Save Changes"}
@@ -325,6 +330,32 @@ export default function ProfilePage() {
                   />
                 </div>
               </CardContent>
+              {isEditing && (
+                <CardFooter className="flex items-center justify-end gap-2 border-t border-border pt-4">
+                  {isKeyConfigured && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleCancel}
+                      disabled={isSaving}
+                      className="bg-transparent"
+                    >
+                      <X className="mr-1.5 h-3.5 w-3.5" />
+                      Cancel
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => void handleSave()}
+                    disabled={isSaving || isLoadingKey}
+                  >
+                    <Save className="mr-1.5 h-3.5 w-3.5" />
+                    {isSaving ? "Saving…" : "Save Stream Key"}
+                  </Button>
+                </CardFooter>
+              )}
             </Card>
 
             {/* Account Info */}

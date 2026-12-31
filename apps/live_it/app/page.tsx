@@ -18,6 +18,7 @@ import {
 import { Navigation } from "@/components/navigation"
 import { BrandLogo } from "@/components/brand-logo"
 import { Button } from "@/components/ui/button"
+import { features as featureFlags } from "@/lib/features"
 
 const steps = [
   {
@@ -146,11 +147,14 @@ export default function LandingPage() {
                     <BrandLogo />
                   </div>
                   {[
-                    { label: "Video Library", active: true },
-                    { label: "Dashboard", active: false },
-                    { label: "Schedule", active: false },
-                    { label: "Destinations", active: false },
-                  ].map((item) => (
+                    { label: "Video Library", active: true, visible: true },
+                    { label: "Dashboard", active: false, visible: true },
+                    { label: "Schedule", active: false, visible: featureFlags.schedule },
+                    { label: "Destinations", active: false, visible: true },
+                    { label: "Settings", active: false, visible: true },
+                  ]
+                    .filter((item) => item.visible)
+                    .map((item) => (
                     <div
                       key={item.label}
                       className={`rounded-md px-2.5 py-1.5 text-xs font-medium ${

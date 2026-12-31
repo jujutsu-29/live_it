@@ -48,9 +48,7 @@ async function populate(media: Media, signal?: AbortSignal) {
   }
 }
 
-export async function downloadVideo(key: string, signal?: AbortSignal) {
-  fs.mkdirSync(root, { recursive: true, mode: 0o700 });
-  const media = await inspect(key, signal);
+async function acquire(media: Media, signal: AbortSignal) {
   while (
     fs.statSync(media.path, { throwIfNoEntry: false })?.size !== media.size
   ) {
@@ -94,17 +92,88 @@ async function limited<T>(operation: () => Promise<T>) {
   }
 }
 
+const reservations = new Map<string, { media: Media; users: number }>();
+const minimumFree = Math.max(
+  0,
+  Number(process.env.MEDIA_FREE_BYTES) || 1024 ** 3,
+);
+function cached(item: Media) {
+  return fs.statSync(item.path, { throwIfNoEntry: false })?.size === item.size;
+}
+function remaining() {
+  const stat = fs.statfsSync(root);
+  return stat.bavail * stat.bsize;
+}
+// Admission is synchronous so two jobs cannot both spend the same free space.
+function reserve(items: Media[]) {
+  const unique = new Map(items.map((item) => [item.path, item]));
+  for (const [path, { media }] of reservations) unique.set(path, media);
+  let needed = minimumFree;
+  for (const item of unique.values()) if (!cached(item)) needed += item.size;
+  let free = remaining();
+  const candidates = fs
+    .readdirSync(root)
+    .filter((name) => name.endsWith(".cache"))
+    .map((name) => join(root, name))
+    .filter((path) => !unique.has(path))
+    .map((path) => ({ path, stat: fs.statSync(path) }))
+    .filter(({ stat }) => stat.nlink === 1)
+    .sort((a, b) => a.stat.mtimeMs - b.stat.mtimeMs);
+  for (const { path, stat } of candidates) {
+    if (free >= needed && Date.now() - stat.mtimeMs < 8 * 86400000) break;
+    fs.unlinkSync(path);
+    free = remaining();
+  }
+  if (free < needed) throw Error("Insufficient media storage");
+  for (const media of items) {
+    const ref = reservations.get(media.path) ?? { media, users: 0 };
+    ref.users++;
+    reservations.set(media.path, ref);
+  }
+  return () => {
+    for (const { path } of items) {
+      const ref = reservations.get(path)!;
+      if (--ref.users === 0) reservations.delete(path);
+    }
+  };
+}
+
+async function metadata(keys: string[], signal: AbortSignal) {
+  const unique = [...new Set(keys)];
+  const entries = await Promise.all(
+    unique.map((key) =>
+      limited(() => {
+        signal.throwIfAborted();
+        return inspect(key, signal);
+      }),
+    ),
+  );
+  const byKey = new Map(entries.map((item) => [item.source.Key, item]));
+  return keys.map((key) => byKey.get(key)!);
+}
+
 export async function downloadPlaylist(keys: string[], signal: AbortSignal) {
+  fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+  const media = await metadata(keys, signal);
+  signal.throwIfAborted();
+  const release = reserve(media);
+  try {
+    return await transfer(media, signal);
+  } finally {
+    release();
+  }
+}
+async function transfer(media: Media[], signal: AbortSignal) {
   const files: string[] = [];
   let cursor = 0;
   let failure: unknown;
   async function worker() {
-    while (cursor < keys.length && !failure) {
+    while (cursor < media.length && !failure) {
       const index = cursor++;
       try {
         files[index] = await limited(() => {
           signal.throwIfAborted();
-          return downloadVideo(keys[index]!, signal);
+          return acquire(media[index]!, signal);
         });
       } catch (e) {
         failure = e;
@@ -112,7 +181,7 @@ export async function downloadPlaylist(keys: string[], signal: AbortSignal) {
     }
   }
   await Promise.all(
-    Array.from({ length: Math.min(limit, keys.length) }, worker),
+    Array.from({ length: Math.min(limit, media.length) }, worker),
   );
   if (failure) {
     for (const file of files) if (file) fs.rmSync(file, { force: true });

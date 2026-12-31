@@ -45,7 +45,10 @@ function setup(t, overrides = {}) {
     (id) => deps[id] ?? require(id),
     impl,
   );
-  return Object.assign(state, impl);
+  return Object.assign(state, impl, {
+    downloadVideo: async (key) =>
+      (await impl.downloadPlaylist([key], new AbortController().signal))[0],
+  });
 }
 test("recurring downloads reuse completed versions and isolate active files", async (t) => {
   const m = setup(t);
@@ -90,4 +93,34 @@ test("concurrency is shared across playlists and playback order is stable", asyn
     lists[0].map((file) => fs.readFileSync(file, "utf8")),
     ["a01", "a02", "a03", "a04"],
   );
+});
+
+test("capacity check covers the entire playlist before any GET and counts repeated media once", async (t) => {
+  const m = setup(t, {
+    "node:fs": {
+      ...fs,
+      statfsSync: () => ({ bsize: 1, bavail: 1024 ** 3 + 4 }),
+    },
+  });
+  const signal = new AbortController().signal;
+  await assert.rejects(
+    m.downloadPlaylist(["uploads/a", "uploads/b"], signal),
+    /Insufficient/,
+  );
+  assert.equal(m.gets, 0);
+  await m.downloadPlaylist(["uploads/a", "uploads/a"], signal);
+  assert.equal(m.gets, 1);
+});
+test("concurrent jobs cannot reserve the same bytes", async (t) => {
+  const m = setup(t, {
+    "node:fs": {
+      ...fs,
+      statfsSync: () => ({ bsize: 1, bavail: 1024 ** 3 + 4 }),
+    },
+  });
+  const result = await Promise.allSettled([
+    m.downloadVideo("uploads/a"),
+    m.downloadVideo("uploads/b"),
+  ]);
+  assert.equal(result.filter((r) => r.status === "fulfilled").length, 1);
 });

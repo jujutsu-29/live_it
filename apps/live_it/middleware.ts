@@ -7,6 +7,7 @@ const GATED_PAGE_ROUTES: Array<{ prefix: string; flag: FeatureFlag }> = [
   { prefix: "/youtube-links", flag: "youtubeLinks" },
   { prefix: "/videoList", flag: "legacyVideoList" },
   { prefix: "/forgot-password", flag: "forgotPassword" },
+  { prefix: "/playlists", flag: "playlists" },
 ]
 
 const GATED_API_ROUTES: Array<{ prefix: string; flag: FeatureFlag; exact?: boolean }> = [
@@ -17,6 +18,7 @@ const GATED_API_ROUTES: Array<{ prefix: string; flag: FeatureFlag; exact?: boole
   { prefix: "/api/schedule", flag: "schedule" },
   { prefix: "/api/download", flag: "videoDownload" },
   { prefix: "/api/videos", flag: "legacyVideoList" },
+  { prefix: "/api/playlists", flag: "playlists" },
 ]
 
 function matchesRoute(pathname: string, prefix: string, exact = false): boolean {
@@ -56,5 +58,7 @@ export const config = {
     "/api/schedule/:path*",
     "/api/download/:path*",
     "/api/videos/:path*",
+    "/playlists/:path*",
+    "/api/playlists/:path*",
   ],
 }

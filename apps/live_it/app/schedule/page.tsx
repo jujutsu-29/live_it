@@ -15,6 +15,7 @@ type Booking = {
   endsAt: string | null;
   status: string;
   videoId: string;
+  tracks: string[];
   channelId: string;
 };
 type Options = {
@@ -39,6 +40,16 @@ function Schedule() {
   const [data, setData] = useState<Options>();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tracks, setTracks] = useState([""]);
+  const [saved, setSaved] = useState<
+    { id: string; name: string; items: { video: { id: string } }[] }[]
+  >([]);
+  useEffect(() => {
+    void fetch("/api/playlists")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((x) => setSaved(x?.playlists ?? []))
+      .catch(() => {});
+  }, []);
   const [repeat, setRepeat] = useState("once");
   const [end, setEnd] = useState("");
   const [time, setTime] = useState("");
@@ -110,6 +121,8 @@ function Schedule() {
           <p>
             {data?.videos.find((v) => v.id === latest.videoId)?.title ||
               "Unavailable video"}{" "}
+            {latest.tracks.length > 0 &&
+              " + " + latest.tracks.length + " more videos "}
             on YouTube (
             {data?.channel?.id === latest.channelId
               ? data.channel.name
@@ -179,31 +192,82 @@ function Schedule() {
                     repeat === "once"
                       ? 1
                       : Number(new FormData(event.currentTarget).get("count")),
-                  videoId: new FormData(event.currentTarget).get("video"),
+                  videoId: tracks[0],
+                  tracks: tracks.slice(1),
                   channelId: data.channel?.id,
                   startsAt: date.toISOString(),
                   endsAt: new Date(end).toISOString(),
                 });
               }}
             >
-              <label className="block">
-                Uploaded video
-                <select
-                  required
-                  name="video"
-                  defaultValue=""
-                  className="block w-full rounded-md border bg-background p-2"
-                >
-                  <option value="" disabled>
-                    Choose a video
-                  </option>
-                  {data.videos.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {saved.length > 0 && (
+                <label className="block">
+                  Load saved playlist
+                  <select
+                    className="block w-full rounded-md border bg-background p-2"
+                    value=""
+                    onChange={(e) => {
+                      const list = saved.find((p) => p.id === e.target.value);
+                      if (list?.items.length)
+                        setTracks(list.items.map((i) => i.video.id));
+                    }}
+                  >
+                    <option value="">Choose a playlist</option>
+                    {saved.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {tracks.map((id, i) => (
+                <div key={i} className="flex items-end gap-2">
+                  <label className="grow">
+                    Video {i + 1}
+                    <select
+                      className="block w-full rounded-md border bg-background p-2"
+                      required
+                      value={id}
+                      onChange={(e) =>
+                        setTracks(
+                          tracks.map((v, j) => (i === j ? e.target.value : v)),
+                        )
+                      }
+                    >
+                      <option value="">Choose a video</option>
+                      {data.videos.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {tracks.length > 1 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() =>
+                        setTracks(tracks.filter((_, j) => i !== j))
+                      }
+                    >
+                      Remove
+                    </Button>
+                  )}
+                </div>
+              ))}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={tracks.length >= 200}
+                onClick={() => setTracks([...tracks, ""])}
+              >
+                Add playlist video
+              </Button>
+              <p className="text-sm">
+                This order is saved with the booking and loops until the end
+                time.
+              </p>
               <label className="block">
                 YouTube destination
                 <select

@@ -171,3 +171,10 @@ test("weekly recurrence preserves New York wall time across DST", async () => {
   assert.equal(rows.length, 4);
   assert.equal(rows[2].startsAt.getUTCHours(), 14);
 });
+test("ordered playlist snapshot validates every source", async () => {
+  const { book, dispatchDue, time, jobs } = setup();
+  assert.equal((await book({ tracks: ["foreign"] })).status, 400);
+  await book({ tracks: ["video", "video"] });
+  await dispatchDue(new Date(time));
+  assert.deepEqual(jobs[0].keys, ["uploads/u/sg-video", "uploads/u/sg-video"]);
+});

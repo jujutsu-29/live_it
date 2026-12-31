@@ -7,6 +7,7 @@ const error = (error: string, status = 400) =>
 const fields = {
   id: true,
   videoId: true,
+  tracks: true,
   channelId: true,
   startsAt: true,
   seriesId: true,
@@ -69,6 +70,7 @@ export async function POST(req: Request) {
   if (!userId) return error("Sign in to schedule a stream.", 401);
   const {
     videoId,
+    tracks = [],
     channelId,
     startsAt: iso,
     endsAt: end,
@@ -78,6 +80,12 @@ export async function POST(req: Request) {
   } = (await req.json().catch(() => null)) ?? {};
   if (typeof videoId !== "string" || typeof channelId !== "string")
     return error("Choose a video and YouTube channel.");
+  if (
+    !Array.isArray(tracks) ||
+    tracks.length > 199 ||
+    tracks.some((id) => typeof id !== "string")
+  )
+    return error("Choose up to 200 videos.");
   const startsAt = new Date(typeof iso === "string" ? iso : NaN);
   if (
     typeof iso !== "string" ||
@@ -144,6 +152,7 @@ export async function POST(req: Request) {
   function replay(row: NonNullable<Awaited<ReturnType<typeof lookup>>>) {
     return (row.repeatRule ?? null) === repeatRule &&
       row.endsAt?.getTime() === +endsAt &&
+      JSON.stringify(row.tracks ?? []) === JSON.stringify(tracks) &&
       row.videoId === videoId &&
       row.channelId === channelId
       ? Response.json(row)
@@ -156,7 +165,7 @@ export async function POST(req: Request) {
   const { videos, channel } = await options(userId);
   if (!channel || channel.id !== channelId)
     return error("Reconnect your YouTube channel in Profile.");
-  if (!videos.some((v) => v.id === videoId))
+  if (![videoId, ...tracks].every((id) => videos.some((v) => v.id === id)))
     return error("Choose an uploaded video from your library.");
   try {
     const booking = await db.$transaction(async (tx) => {
@@ -176,21 +185,21 @@ export async function POST(req: Request) {
       const seriesId = count > 1 ? crypto.randomUUID() : null;
       if (seriesId)
         await tx.broadcast.createMany({
-          data: windows
-            .slice(1)
-            .map((window) => ({
-              userId,
-              videoId,
-              channelId,
-              ...window,
-              repeatRule,
-              seriesId,
-            })),
+          data: windows.slice(1).map((window) => ({
+            userId,
+            videoId,
+            tracks,
+            channelId,
+            ...window,
+            repeatRule,
+            seriesId,
+          })),
         });
       return tx.broadcast.create({
         data: {
           userId,
           videoId,
+          tracks,
           channelId,
           startsAt,
           endsAt,

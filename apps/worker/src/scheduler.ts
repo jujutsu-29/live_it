@@ -36,6 +36,16 @@ export async function dispatchDue(now = new Date()) {
         !video.user.streamKey
       )
         throw Error("Source unavailable");
+      const keys: string[] = [];
+      for (const track of booking.tracks ?? []) {
+        const item = await db.video.findFirst({
+          where: { id: track, userId, status: { not: "deleted" } },
+          select: { s3Key: true },
+        });
+        if (!item?.s3Key?.startsWith("uploads/" + userId + "/sg-"))
+          throw Error("Missing track");
+        keys.push(item.s3Key);
+      }
       const streamKey = await decrypt(video.user.streamKey);
       if (
         !/^[A-Za-z0-9_-]{10,200}$/.test(streamKey) ||
@@ -45,6 +55,7 @@ export async function dispatchDue(now = new Date()) {
           s3Key: video.s3Key,
           streamKey,
           broadcastId: id,
+          keys,
           endsAt: booking.endsAt,
         })
       )

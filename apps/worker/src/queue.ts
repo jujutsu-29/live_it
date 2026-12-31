@@ -1,11 +1,13 @@
 import { db } from "@liveit/db";
-import { rm } from "node:fs/promises";
+import { basename } from "node:path";
+import { rm, writeFile } from "node:fs/promises";
 import type { ChildProcess } from "node:child_process";
 import { downloadVideo, startStreaming } from "./stream.js";
 interface StreamJob {
   id: string;
   userId: string;
   s3Key: string;
+  keys?: string[];
   streamKey: string;
   broadcastId?: string;
   endsAt?: Date | null;
@@ -33,11 +35,21 @@ export function addStreamJob(job: StreamJob): boolean {
 }
 async function run(entry: RunningJob) {
   const { job, abort } = entry;
-  let file: string | undefined;
+  const files: string[] = [];
   let timeout: NodeJS.Timeout | undefined;
   try {
     timeout = setTimeout(() => abort.abort(), 20 * 60 * 1000);
-    file = await downloadVideo(job.s3Key, abort.signal);
+    for (const key of [job.s3Key, ...(job.keys ?? [])])
+      files.push(await downloadVideo(key, abort.signal));
+    let file = files[0]!;
+    if (files.length > 1) {
+      file += ".ffconcat";
+      const list = files.map((f) => "file " + basename(f)).join("\n");
+      files.push(file);
+      await writeFile(file, "ffconcat version 1.0\n" + list + "\n", {
+        mode: 0o600,
+      });
+    }
     clearTimeout(timeout);
     timeout = undefined;
     if (abort.signal.aborted) return;
@@ -109,7 +121,9 @@ async function run(entry: RunningJob) {
           data: { status: "stopped", live_stoppedAt: new Date() },
         })
         .catch(() => {});
-    if (file) await rm(file, { force: true }).catch(() => {});
+    await Promise.all(
+      files.map((file) => rm(file, { force: true }).catch(() => {})),
+    );
     if (job.broadcastId)
       await db.broadcast
         .update({

@@ -77,6 +77,7 @@ model Broadcast {
   userId String
   videoId String
   channelId String
+  tracks String[] @default([])
   seriesId String?
   repeatRule String?
   endsAt DateTime? @db.Timestamptz(3)

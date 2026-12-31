@@ -1,106 +1,131 @@
 import { type NextRequest, NextResponse } from "next/server"
+import { db } from "@liveit/db"
+import { auth } from "@/lib/auth"
+import { assertStreamStartQuota } from "@/lib/quotas"
+import { getDecryptedUserStreamKey } from "@/lib/stream-key"
+import { callWorker } from "@/lib/worker-client"
 
-interface StartStreamRequest {
-  streamId: string
-  settings: {
-    camera: boolean
-    microphone: boolean
-    screenShare: boolean
-    resolution: string
-    bitrate: number
-  }
-  title?: string
-  description?: string
+interface StartStreamBody {
+  id?: string
+  videoId?: string
 }
 
 export async function POST(request: NextRequest) {
   try {
-    const streamData: StartStreamRequest = await request.json()
+    const session = await auth()
+    const userId = session?.user?.id
 
-    // Mock validation
-    if (!streamData.streamId) {
+    if (!userId) {
+      return NextResponse.json(
+        { error: "Authentication required" },
+        { status: 401 },
+      )
+    }
+
+    let body: StartStreamBody
+    try {
+      body = (await request.json()) as StartStreamBody
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid request payload" },
+        { status: 400 },
+      )
+    }
+
+    const videoId = (body.id ?? body.videoId ?? "").trim()
+    if (!videoId) {
+      return NextResponse.json(
+        { error: "Video ID is required" },
+        { status: 400 },
+      )
+    }
+
+    const video = await db.video.findUnique({
+      where: { id: videoId },
+      select: {
+        id: true,
+        userId: true,
+        s3Key: true,
+        status: true,
+        title: true,
+      },
+    })
+
+    if (!video) {
+      return NextResponse.json(
+        { error: "Video not found" },
+        { status: 404 },
+      )
+    }
+
+    if (video.userId !== userId) {
+      return NextResponse.json(
+        { error: "You do not have permission to stream this video" },
+        { status: 403 },
+      )
+    }
+
+    if (video.status === "streaming") {
+      return NextResponse.json(
+        { error: "This video is already live" },
+        { status: 409 },
+      )
+    }
+
+    if (!video.s3Key) {
+      return NextResponse.json(
+        { error: "Video file is not ready for broadcasting" },
+        { status: 400 },
+      )
+    }
+
+    const quota = await assertStreamStartQuota(userId)
+    if (!quota.ok) {
+      return NextResponse.json(
+        { error: quota.error, code: quota.code },
+        { status: 429 },
+      )
+    }
+
+    const streamKey = await getDecryptedUserStreamKey(userId)
+    if (!streamKey) {
       return NextResponse.json(
         {
-          error: "Missing stream ID",
-          message: "Stream ID is required to start streaming",
+          error:
+            "YouTube stream key is not configured. Please add your stream key in Profile settings.",
         },
         { status: 400 },
       )
     }
 
-    // Mock YouTube API integration check
-    const hasYouTubeAccess = true // In real app, check OAuth token
-    if (!hasYouTubeAccess) {
+    const workerRes = await callWorker("/start-stream", {
+      id: video.id,
+      userId,
+      streamKey,
+    })
+
+    if (!workerRes.ok) {
       return NextResponse.json(
-        {
-          error: "YouTube not connected",
-          message: "Please connect your YouTube account first",
-        },
-        { status: 403 },
+        { error: workerRes.error || "Failed to start broadcast" },
+        { status: workerRes.status >= 400 ? workerRes.status : 502 },
       )
     }
 
-    // Mock stream initialization
-    const streamResponse = {
-      success: true,
-      streamId: streamData.streamId,
-      status: "live",
-      startedAt: new Date().toISOString(),
-      streamUrl: `rtmp://a.rtmp.youtube.com/live2/${streamData.streamId}`,
-      streamKey: `sk_live_${Date.now()}_${Math.random().toString(36).substring(7)}`,
-      youtubeUrl: `https://youtube.com/watch?v=${Math.random().toString(36).substring(2, 13)}`,
-      settings: streamData.settings,
-      initialStats: {
-        viewerCount: 0,
-        bitrate: streamData.settings.bitrate,
-        resolution: streamData.settings.resolution,
-        fps: 30,
-        health: "good",
-      },
-      message: "Stream started successfully",
-    }
-
-    // Simulate API processing delay
-    await new Promise((resolve) => setTimeout(resolve, 1500))
-
-    return NextResponse.json(streamResponse, { status: 200 })
-  } catch (error) {
-    console.error("Start stream error:", error)
     return NextResponse.json(
       {
-        error: "Stream initialization failed",
-        message: "Unable to start stream. Please check your settings and try again.",
-        details: error instanceof Error ? error.message : "Unknown error",
+        success: true,
+        streamId: video.id,
+        status: "streaming",
+        startedAt: new Date().toISOString(),
+        message: "Broadcast queued successfully",
       },
+      { status: 202 },
+    )
+  } catch (error) {
+    console.error("Start stream route error:", error)
+    return NextResponse.json(
+      { error: "Unable to start stream. Please try again." },
       { status: 500 },
     )
   }
-}
-
-export async function GET(request: NextRequest) {
-  // Mock get stream status
-  const { searchParams } = new URL(request.url)
-  const streamId = searchParams.get("streamId")
-
-  if (!streamId) {
-    return NextResponse.json({ error: "Missing stream ID" }, { status: 400 })
-  }
-
-  // Mock stream status response
-  return NextResponse.json({
-    success: true,
-    streamId,
-    status: "live",
-    startedAt: "2024-12-14T10:00:00Z",
-    duration: 1800, // 30 minutes
-    stats: {
-      viewerCount: Math.floor(Math.random() * 500) + 50,
-      bitrate: 2400 + Math.floor(Math.random() * 200),
-      resolution: "1080p",
-      fps: 30,
-      health: "good",
-      totalViewTime: 45000, // in seconds
-      peakViewers: 127,
-    },
-  })
 }

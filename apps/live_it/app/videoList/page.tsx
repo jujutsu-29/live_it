@@ -1,2 +1,5 @@
 import { redirect } from "next/navigation";
-export default function VideoList() { redirect("/video-library"); }
+
+export default function VideoListPage() {
+  redirect("/video-library");
+}

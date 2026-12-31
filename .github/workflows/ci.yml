@@ -52,8 +52,11 @@ jobs:
       - name: Build @liveit/db
         run: pnpm --filter @liveit/db build
 
-      # TODO: Add a `pnpm --filter live_it-project exec tsc --noEmit` (or `pnpm check-types`)
-      # gate once pre-existing TypeScript errors are resolved.
+      - name: Typecheck apps/live_it
+        run: pnpm --filter live_it-project exec tsc --noEmit
+
+      - name: Build worker
+        run: pnpm --filter worker build
 
       - name: Build live_it-project (${{ matrix.app_env }})
         run: pnpm --filter live_it-project build

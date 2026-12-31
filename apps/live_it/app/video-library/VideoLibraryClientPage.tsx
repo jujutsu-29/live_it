@@ -286,17 +286,21 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
     if (!deleteTarget) return
     setIsDeleting(true)
     try {
-      await axios.post("/api/worker/delete-video", { id: deleteTarget.id })
+      await axios.post("/api/delete-video", { id: deleteTarget.id })
       setVideos((prev) => prev.filter((video) => video.id !== deleteTarget.id))
       toast({
         title: "Video Deleted",
         description: `"${deleteTarget.title}" has been removed from your library.`,
       })
       setDeleteTarget(null)
-    } catch {
+    } catch (error) {
+      const message =
+        axios.isAxiosError(error) && typeof error.response?.data?.error === "string"
+          ? error.response.data.error
+          : "Could not delete the video right now. Please try again."
       toast({
         title: "Delete Failed",
-        description: "Could not delete the video right now. Please try again.",
+        description: message,
         variant: "destructive",
       })
     } finally {
@@ -328,18 +332,22 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
         id: video.id,
       })
 
-      if (!data || data.error) throw new Error("Failed to start stream")
+      if (!data || data.error) throw new Error(data?.error || "Failed to start stream")
 
-      // Poll the server's persisted status. A queued response does not prove RTMP is live.
+      // Refresh persisted status from server
       setVideos(await fetchVideos(userId!))
       toast({
         title: "Broadcast Queued",
         description: `"${video.title}" is queued for YouTube.`,
       })
-    } catch {
+    } catch (error) {
+      const message =
+        axios.isAxiosError(error) && typeof error.response?.data?.error === "string"
+          ? error.response.data.error
+          : "Please verify your YouTube stream key and try again."
       toast({
         title: "Unable to start stream",
-        description: "Please verify your YouTube stream key and try again.",
+        description: message,
         variant: "destructive",
       })
     } finally {
@@ -352,7 +360,7 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
       setLoadingStreamId(video.id)
       const { data } = await axios.post("/api/worker/stop-stream", { id: video.id })
 
-      if (data?.error) throw new Error("Failed to stop stream")
+      if (data?.error) throw new Error(data.error)
 
       setLiveStreams((prev) => {
         const next = { ...prev }
@@ -368,10 +376,14 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
         title: "Stream Stopped",
         description: `"${video.title}" broadcast has ended.`,
       })
-    } catch {
+    } catch (error) {
+      const message =
+        axios.isAxiosError(error) && typeof error.response?.data?.error === "string"
+          ? error.response.data.error
+          : "Please try again."
       toast({
         title: "Unable to stop stream",
-        description: "Please try again.",
+        description: message,
         variant: "destructive",
       })
     } finally {
@@ -977,7 +989,7 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                 <span className="font-medium text-foreground">
                   &ldquo;{deleteTarget?.title}&rdquo;
                 </span>{" "}
-                from your S3 library and database. This action cannot be undone.
+                from your video library. This action cannot be undone.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

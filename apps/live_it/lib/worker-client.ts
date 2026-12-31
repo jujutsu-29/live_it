@@ -36,3 +36,10 @@ export async function workerRequest(path: string, body: Record<string, unknown>)
     req.end(payload);
   });
 }
+
+export async function callWorker(path:string, payload:Record<string,unknown>){
+  try{
+    const {status,data}=await workerRequest(path,payload)
+    return {status,data,ok:status>=200&&status<300,error:data?.error as string|undefined}
+  }catch{return {status:502,ok:false,data:null,error:"Unable to reach broadcast worker"}}
+}

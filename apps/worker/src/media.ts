@@ -10,7 +10,46 @@ import {
   GetObjectCommand,
 } from "@aws-sdk/client-s3";
 
-const s3 = new S3Client({ region: process.env.AWS_REGION });
+import { setTimeout as delay } from "node:timers/promises";
+
+async function retry<T>(operation: () => Promise<T>, signal: AbortSignal) {
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted();
+    try {
+      return await operation();
+    } catch (error) {
+      signal.throwIfAborted();
+      const e = error as {
+        code?: string;
+        name?: string;
+        $metadata?: { httpStatusCode?: number };
+        $retryable?: unknown;
+      };
+      const status = e?.$metadata?.httpStatusCode ?? 0;
+      const transient =
+        status >= 500 ||
+        status === 408 ||
+        status === 429 ||
+        e?.$retryable ||
+        [
+          "ECONNRESET",
+          "ECONNREFUSED",
+          "ETIMEDOUT",
+          "EAI_AGAIN",
+          "EPIPE",
+          "ERR_STREAM_PREMATURE_CLOSE",
+          "SHORT_READ",
+        ].includes(e?.code ?? "") ||
+        ["TimeoutError", "RequestTimeout", "SlowDown"].includes(e?.name ?? "");
+      if (!transient || attempt >= 2) throw error;
+      await delay(500 * 2 ** attempt + Math.random() * 250, undefined, {
+        signal,
+      });
+    }
+  }
+}
+
+const s3 = new S3Client({ maxAttempts: 1, region: process.env.AWS_REGION });
 const root = join(homedir(), "video_downloads", "cache");
 const writing = new Map<string, Promise<void>>();
 
@@ -41,7 +80,8 @@ async function populate(media: Media, signal?: AbortSignal) {
       fs.createWriteStream(temp, { mode: 0o600, flags: "wx" }),
       { signal },
     );
-    if (fs.statSync(temp).size !== media.size) throw Error("Incomplete media");
+    if (fs.statSync(temp).size !== media.size)
+      throw Object.assign(Error("Incomplete media"), { code: "SHORT_READ" });
     fs.renameSync(temp, media.path);
   } finally {
     fs.rmSync(temp, { force: true });
@@ -58,7 +98,7 @@ async function acquire(media: Media, signal: AbortSignal) {
       await pending.catch(() => {});
       continue;
     }
-    const task = populate(media, signal);
+    const task = retry(() => populate(media, signal), signal);
     writing.set(media.path, task);
     try {
       await task;
@@ -144,7 +184,7 @@ async function metadata(keys: string[], signal: AbortSignal) {
     unique.map((key) =>
       limited(() => {
         signal.throwIfAborted();
-        return inspect(key, signal);
+        return retry(() => inspect(key, signal), signal);
       }),
     ),
   );

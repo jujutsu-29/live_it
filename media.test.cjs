@@ -27,6 +27,7 @@ function setup(t, overrides = {}) {
     }
   }
   const deps = {
+    "node:timers/promises": { setTimeout: async () => {} },
     "@aws-sdk/client-s3": { S3Client, GetObjectCommand, HeadObjectCommand },
     "node:os": { homedir: () => dir },
     ...overrides,
@@ -123,4 +124,44 @@ test("concurrent jobs cannot reserve the same bytes", async (t) => {
     m.downloadVideo("uploads/b"),
   ]);
   assert.equal(result.filter((r) => r.status === "fulfilled").length, 1);
+});
+
+test("restart a truncated body without caching a partial file", async (t) => {
+  const m = setup(t);
+  m.fetch = () => ({ Body: Readable.from([m.gets === 1 ? "a" : "abc"]) });
+  assert.equal(
+    fs.readFileSync(await m.downloadVideo("uploads/a"), "utf8"),
+    "abc",
+  );
+  assert.equal(m.gets, 2);
+  assert.ok(
+    !fs
+      .readdirSync(path.join(m.dir, "video_downloads", "cache"))
+      .some((f) => f.endsWith(".part")),
+  );
+});
+test("transient failures are bounded and forbidden responses are final", async (t) => {
+  const m = setup(t);
+  m.fetch = () => {
+    throw { $metadata: { httpStatusCode: 503 } };
+  };
+  await assert.rejects(m.downloadVideo("uploads/a"));
+  assert.equal(m.gets, 3);
+  m.fetch = () => {
+    throw { $metadata: { httpStatusCode: 403 } };
+  };
+  await assert.rejects(m.downloadVideo("uploads/a"));
+  assert.equal(m.gets, 4);
+});
+test("abort stops retries", async (t) => {
+  const m = setup(t);
+  const control = new AbortController();
+  m.fetch = () => {
+    control.abort();
+    throw { code: "ECONNRESET" };
+  };
+  await assert.rejects(m.downloadPlaylist(["uploads/a"], control.signal), {
+    name: "AbortError",
+  });
+  assert.equal(m.gets, 1);
 });

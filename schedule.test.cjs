@@ -201,8 +201,6 @@ test("ordered playlist snapshot validates every source", async () => {
 });
 test("preloads early and gates encoder start and stop on absolute deadlines", async () => {
   const { EventEmitter } = require("node:events");
-  const start = Date.now() + 150,
-    end = start + 150;
   let loaded, started, stopped;
   const events = [];
   const queue = load("apps/worker/src/queue.ts", {
@@ -236,6 +234,8 @@ test("preloads early and gates encoder start and stop on absolute deadlines", as
       },
     },
   });
+  const start = Date.now() + 150,
+    end = start + 150;
   queue.addStreamJob({
     id: "a",
     userId: "u",

@@ -16,15 +16,15 @@ Apply the Broadcast migrations in sequence, regenerate Prisma and rebuild the da
 
 ## Media preparation
 
-Apply the preparation migration before deploying the updated worker. The planner scans the next 24 hours and persists prepareAt. The estimate uses S3 sizes for unique objects, assumes a cold cache and adds 50% plus 60 seconds. At 100 Mbps, 5 GB gets 11 minutes. If metadata lookup fails, the planner allows one hour. A one-minute fallback covers bookings awaiting planning. Late bookings and slow connections can still delay playback.
+Apply the preparation migration before deploying the updated worker. The planner scans the next 24 hours and persists prepareAt. The estimate uses S3 sizes for unique objects and adds 50% plus 60 seconds. At 100 Mbps, 5 GB gets 11 minutes. If metadata lookup fails, the planner allows one hour. A one-minute fallback covers bookings awaiting planning. Late bookings and slow connections can still delay playback.
 
 | Worker setting | Default | Purpose |
 | --- | --- | --- |
 | MEDIA_DOWNLOAD_MBPS | 100 | Estimated aggregate download speed in decimal Mbps. Set to a conservative measured value. |
 | MEDIA_CONCURRENCY | 3 | Concurrent transfer slots per worker process, from 1 to 12 |
-| MEDIA_FREE_BYTES | 1073741824 | Space left free after reserving uncached objects |
+| MEDIA_FREE_BYTES | 1073741824 | Space left free after reserving each job?s files |
 
-Use one worker process per local cache volume. The filesystem must support hard links. Media lives under ~/video_downloads/cache. Each run checks the current S3 ETag and length. Completed files can survive restarts. The worker evicts unused files oldest first under space pressure and prunes unused entries older than eight days during admission. A crash may leave temporary files or playback links. Check for active encoders before removing stale links.
+Use one worker process per local download volume. Each broadcast downloads fresh temporary files under ~/video_downloads. Repeated playlist entries within that broadcast share one file. The worker removes temporary files on completion, cancellation or failure. A worker crash may leave temporary files behind.
 
 Transient failures restart the affected object with up to three total attempts. Preparation checks cancellation every 15 seconds and again before starting. The worker holds prepared files until the scheduled instant. A late download has at most 60 seconds of grace and cannot extend the end time.
 

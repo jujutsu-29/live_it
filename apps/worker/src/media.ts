@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -50,8 +50,7 @@ async function retry<T>(operation: () => Promise<T>, signal: AbortSignal) {
 }
 
 const s3 = new S3Client({ maxAttempts: 1, region: process.env.AWS_REGION });
-const root = join(homedir(), "video_downloads", "cache");
-const writing = new Map<string, Promise<void>>();
+const root = join(homedir(), "video_downloads");
 
 async function inspect(key: string, signal?: AbortSignal) {
   if (!key.startsWith("uploads/")) throw Error("Invalid media key");
@@ -60,10 +59,12 @@ async function inspect(key: string, signal?: AbortSignal) {
     abortSignal: signal,
   });
   if (!ETag || !ContentLength) throw Error("Missing object metadata");
-  const id = createHash("sha256")
-    .update(JSON.stringify([source, ETag]))
-    .digest("hex");
-  return { source, ETag, size: ContentLength, path: join(root, id + ".cache") };
+  return {
+    source,
+    ETag,
+    size: ContentLength,
+    path: join(root, randomUUID() + ".mp4"),
+  };
 }
 
 type Media = Awaited<ReturnType<typeof inspect>>;
@@ -88,32 +89,6 @@ async function populate(media: Media, signal?: AbortSignal) {
   }
 }
 
-async function acquire(media: Media, signal: AbortSignal) {
-  while (
-    fs.statSync(media.path, { throwIfNoEntry: false })?.size !== media.size
-  ) {
-    signal?.throwIfAborted();
-    const pending = writing.get(media.path);
-    if (pending) {
-      await pending.catch(() => {});
-      continue;
-    }
-    const task = retry(() => populate(media, signal), signal);
-    writing.set(media.path, task);
-    try {
-      await task;
-    } finally {
-      writing.delete(media.path);
-    }
-  }
-  signal?.throwIfAborted();
-  // Each playback owns a hard link. Removing a cache entry cannot truncate a live stream.
-  const file = join(root, randomUUID() + ".mp4");
-  fs.utimesSync(media.path, new Date(), new Date());
-  fs.linkSync(media.path, file);
-  return file;
-}
-
 const limit = Math.max(
   1,
   Math.min(12, Math.floor(Number(process.env.MEDIA_CONCURRENCY) || 3)),
@@ -132,49 +107,20 @@ async function limited<T>(operation: () => Promise<T>) {
   }
 }
 
-const reservations = new Map<string, { media: Media; users: number }>();
+let reservedBytes = 0;
 const minimumFree = Math.max(
   0,
   Number(process.env.MEDIA_FREE_BYTES) || 1024 ** 3,
 );
-function cached(item: Media) {
-  return fs.statSync(item.path, { throwIfNoEntry: false })?.size === item.size;
-}
-function remaining() {
-  const stat = fs.statfsSync(root);
-  return stat.bavail * stat.bsize;
-}
-// Admission is synchronous so two jobs cannot both spend the same free space.
+// Reserve each job independently, even when another job uses the same S3 key.
 function reserve(items: Media[]) {
-  const unique = new Map(items.map((item) => [item.path, item]));
-  for (const [path, { media }] of reservations) unique.set(path, media);
-  let needed = minimumFree;
-  for (const item of unique.values()) if (!cached(item)) needed += item.size;
-  let free = remaining();
-  const candidates = fs
-    .readdirSync(root)
-    .filter((name) => name.endsWith(".cache"))
-    .map((name) => join(root, name))
-    .filter((path) => !unique.has(path))
-    .map((path) => ({ path, stat: fs.statSync(path) }))
-    .filter(({ stat }) => stat.nlink === 1)
-    .sort((a, b) => a.stat.mtimeMs - b.stat.mtimeMs);
-  for (const { path, stat } of candidates) {
-    if (free >= needed && Date.now() - stat.mtimeMs < 8 * 86400000) break;
-    fs.unlinkSync(path);
-    free = remaining();
-  }
-  if (free < needed) throw Error("Insufficient media storage");
-  for (const media of items) {
-    const ref = reservations.get(media.path) ?? { media, users: 0 };
-    ref.users++;
-    reservations.set(media.path, ref);
-  }
+  const stat = fs.statfsSync(root);
+  const bytes = items.reduce((sum, item) => sum + item.size, 0);
+  if (stat.bavail * stat.bsize < minimumFree + reservedBytes + bytes)
+    throw Error("Insufficient media storage");
+  reservedBytes += bytes;
   return () => {
-    for (const { path } of items) {
-      const ref = reservations.get(path)!;
-      if (--ref.users === 0) reservations.delete(path);
-    }
+    reservedBytes -= bytes;
   };
 }
 
@@ -188,8 +134,7 @@ async function metadata(keys: string[], signal: AbortSignal) {
       }),
     ),
   );
-  const byKey = new Map(entries.map((item) => [item.source.Key, item]));
-  return keys.map((key) => byKey.get(key)!);
+  return entries;
 }
 
 export async function downloadPlaylist(keys: string[], signal: AbortSignal) {
@@ -198,7 +143,9 @@ export async function downloadPlaylist(keys: string[], signal: AbortSignal) {
   signal.throwIfAborted();
   const release = reserve(media);
   try {
-    return await transfer(media, signal);
+    await transfer(media, signal);
+    const paths = new Map(media.map((item) => [item.source.Key, item.path]));
+    return keys.map((key) => paths.get(key)!);
   } finally {
     release();
   }
@@ -213,7 +160,10 @@ async function transfer(media: Media[], signal: AbortSignal) {
       try {
         files[index] = await limited(() => {
           signal.throwIfAborted();
-          return acquire(media[index]!, signal);
+          const item = media[index]!;
+          return retry(() => populate(item, signal), signal).then(
+            () => item.path,
+          );
         });
       } catch (e) {
         failure = e;
@@ -227,12 +177,10 @@ async function transfer(media: Media[], signal: AbortSignal) {
     for (const file of files) if (file) fs.rmSync(file, { force: true });
     throw failure;
   }
-  return files;
 }
 
-// Budget for a cold cache. Files may be evicted or another worker may claim the booking.
 export async function preparationTime(keys: string[], start: Date) {
-  const items = await metadata([...new Set(keys)], AbortSignal.timeout(120000));
+  const items = await metadata(keys, AbortSignal.timeout(120000));
   const bytes = items.reduce((total, item) => total + item.size, 0);
   const mbps = Math.max(1, Number(process.env.MEDIA_DOWNLOAD_MBPS) || 100);
   const transferMs = Math.ceil((bytes * 8) / (mbps * 1000));

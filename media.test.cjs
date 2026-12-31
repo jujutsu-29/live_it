@@ -52,7 +52,7 @@ function setup(t, overrides = {}) {
       (await impl.downloadPlaylist([key], new AbortController().signal))[0],
   });
 }
-test("recurring downloads reuse completed versions and isolate active files", async (t) => {
+test("each broadcast downloads its own temporary copy", async (t) => {
   const m = setup(t);
   const [first, second] = await Promise.all([
     m.downloadVideo("uploads/a"),
@@ -62,11 +62,10 @@ test("recurring downloads reuse completed versions and isolate active files", as
   fs.unlinkSync(first);
   assert.equal(fs.readFileSync(second, "utf8"), "abc");
   fs.unlinkSync(second);
-  await m.downloadVideo("uploads/a");
-  assert.equal(m.gets, 1);
-  m.etag = "changed";
-  await m.downloadVideo("uploads/a");
-  assert.equal(m.gets, 2);
+  assert.deepEqual(fs.readdirSync(path.dirname(first)), []);
+  const next = await m.downloadVideo("uploads/a");
+  assert.equal(m.gets, 3);
+  assert.deepEqual(fs.readdirSync(path.dirname(next)), [path.basename(next)]);
 });
 
 test("concurrency is shared across playlists and playback order is stable", async (t) => {
@@ -127,7 +126,7 @@ test("concurrent jobs cannot reserve the same bytes", async (t) => {
   assert.equal(result.filter((r) => r.status === "fulfilled").length, 1);
 });
 
-test("restart a truncated body without caching a partial file", async (t) => {
+test("restart a truncated body without leaving a partial file", async (t) => {
   const m = setup(t);
   m.fetch = () => ({ Body: Readable.from([m.gets === 1 ? "a" : "abc"]) });
   assert.equal(
@@ -137,7 +136,7 @@ test("restart a truncated body without caching a partial file", async (t) => {
   assert.equal(m.gets, 2);
   assert.ok(
     !fs
-      .readdirSync(path.join(m.dir, "video_downloads", "cache"))
+      .readdirSync(path.join(m.dir, "video_downloads"))
       .some((f) => f.endsWith(".part")),
   );
 });

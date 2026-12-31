@@ -190,7 +190,9 @@ async function run(entry: RunningJob) {
         })
         .catch(() => {});
     await Promise.all(
-      files.map((file) => rm(file, { force: true }).catch(() => {})),
+      [...new Set(files)].map((file) =>
+        rm(file, { force: true }).catch(() => {}),
+      ),
     );
     if (job.broadcastId)
       await db.broadcast

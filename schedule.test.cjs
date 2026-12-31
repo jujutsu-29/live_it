@@ -12,14 +12,22 @@ function load(file, dependencies) {
     },
   }).outputText;
   const exports = {};
-  new Function("require", "exports", js)((id) => dependencies[id], exports);
+  new Function("require", "exports", "fetch", js)(
+    (id) => dependencies[id],
+    exports,
+    dependencies.fetch,
+  );
   return exports;
 }
 
 function setup() {
   const rows = [],
     jobs = [];
+  const templates = [];
   const db = {
+    eventSettings: {
+      create: ({ data }) => ({ id: String(templates.push(data) - 1) }),
+    },
     $transaction: (fn) => fn(db),
     $queryRaw: () => {},
     user: {
@@ -52,7 +60,14 @@ function setup() {
       create: ({ data }) => {
         if (rows.some((r) => +r.startsAt === +data.startsAt))
           throw { code: "P2002" };
-        const row = { ...data, id: String(rows.length), status: "scheduled" };
+        const row = {
+          ...data,
+          settings: templates[data.settingsId],
+          eventState: "ready",
+          eventKey: "encrypted",
+          id: String(rows.length),
+          status: "scheduled",
+        };
         rows.push(row);
         return row;
       },
@@ -89,6 +104,7 @@ function setup() {
     api.POST({
       json: async () => ({
         videoId: "video",
+        title: "Test",
         channelId: "channel",
         startsAt: new Date(time).toISOString(),
         endsAt: new Date(time + 60000).toISOString(),
@@ -229,4 +245,99 @@ test("preloads early and gates encoder start and stop on absolute deadlines", as
   assert.ok(
     loaded < start && started >= start && started < end && stopped >= end,
   );
+});
+
+test("YouTube event binds a dedicated stream and applies thumbnail and visibility", async () => {
+  const calls = [];
+  const responses = [
+    { id: "event" },
+    { id: "stream", cdn: { ingestionInfo: { streamName: "test-stream-key" } } },
+    {},
+    {},
+  ];
+  const { createEvent } = load("apps/worker/src/events.ts", {
+    "@liveit/db": { encrypt: async (key) => "encrypted-" + key },
+    fetch: async (url, init) => {
+      calls.push({ url, ...init });
+      return Response.json(responses.shift());
+    },
+  });
+  const start = new Date(),
+    end = new Date(+start + 60000);
+  const result = await createEvent(
+    "mock",
+    {
+      title: "Preview",
+      description: "Example",
+      privacy: "unlisted",
+      thumbnail: "data:image/jpeg;base64,/9g=",
+    },
+    start,
+    end,
+  );
+  assert.equal(result.youtubeId, "event");
+  assert.equal(result.eventKey, "encrypted-test-stream-key");
+  const event = JSON.parse(calls[0].body);
+  assert.equal(event.status.privacyStatus, "unlisted");
+  assert.equal(event.snippet.scheduledEndTime, end.toISOString());
+  assert.ok(
+    event.contentDetails.enableAutoStart && event.contentDetails.enableAutoStop,
+  );
+  assert.match(calls[2].url, /bind.*id=event&streamId=stream/);
+  assert.match(calls[3].url, /thumbnails.*videoId=event/);
+});
+test("reject invalid visibility, title or thumbnail before reservation", async () => {
+  const { book, rows } = setup();
+  for (const input of [
+    { privacy: "all" },
+    { thumbnail: "test" },
+    { title: "" },
+  ])
+    assert.equal((await book(input)).status, 400);
+  assert.equal(rows.length, 0);
+});
+
+test("retries cannot silently change event visibility", async () => {
+  const { book, rows } = setup();
+  await book();
+  assert.equal((await book({ privacy: "public" })).status, 409);
+  assert.equal(rows.length, 1);
+});
+test("series cancellation covers pending and preparing occurrences", async () => {
+  const { book, rows, DELETE, dispatchDue, time } = setup();
+  const { seriesId } = await (await book({ repeat: "daily", count: 3 })).json();
+  await dispatchDue(new Date(time - 60000));
+  assert.ok(rows.some((row) => row.status === "preparing"));
+  const result = await DELETE({
+    url: "https://test/api/schedule?series=1&id=" + seriesId,
+  });
+  assert.equal(result.status, 200);
+  assert.ok(rows.every((row) => row.status === "cancelled"));
+});
+test("failed YouTube stream creation removes the unfinished event", async () => {
+  const calls = [];
+  const { createEvent } = load("apps/worker/src/events.ts", {
+    "@liveit/db": {},
+    fetch: async (url, init) => {
+      calls.push({ url, ...init });
+      return calls.length === 2
+        ? new Response(null, { status: 403 })
+        : Response.json({ id: "event" });
+    },
+  });
+  await assert.rejects(
+    createEvent(
+      "mock",
+      {
+        title: "Example",
+        privacy: "private",
+        description: "",
+        thumbnail: null,
+      },
+      new Date(),
+      null,
+    ),
+  );
+  assert.equal(calls[2].method, "DELETE");
+  assert.match(calls[2].url, /liveBroadcasts[?]id=event/);
 });

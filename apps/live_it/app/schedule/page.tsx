@@ -15,6 +15,9 @@ type Booking = {
   endsAt: string | null;
   status: string;
   videoId: string;
+  youtubeId: string | null;
+  eventState: string | null;
+  settings: { title: string; privacy: string } | null;
   tracks: string[];
   channelId: string;
 };
@@ -40,6 +43,8 @@ function Schedule() {
   const [data, setData] = useState<Options>();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [thumbnail, setThumbnail] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
   const [tracks, setTracks] = useState([""]);
   const [saved, setSaved] = useState<
     { id: string; name: string; items: { video: { id: string } }[] }[]
@@ -118,6 +123,25 @@ function Schedule() {
               ? "Booking confirmed"
               : latest.status}
           </h2>
+          {latest.settings && (
+            <p>
+              {latest.settings.title} ({latest.settings.privacy}) / YouTube
+              setup: {latest.eventState}
+            </p>
+          )}
+          {latest.youtubeId && (
+            <a
+              className="underline"
+              href={
+                "https://www.youtube.com/watch?v=" +
+                encodeURIComponent(latest.youtubeId)
+              }
+              target="_blank"
+              rel="noreferrer"
+            >
+              View event on YouTube
+            </a>
+          )}
           <p>
             {data?.videos.find((v) => v.id === latest.videoId)?.title ||
               "Unavailable video"}{" "}
@@ -181,12 +205,19 @@ function Schedule() {
                 if (
                   !valid ||
                   date.getTime() <= Date.now() ||
-                  date.getHours() !== Number(time.slice(11, 13))
+                  date.getHours() !== Number(time.slice(11, 13)) ||
+                  !Number.isFinite(+new Date(end)) ||
+                  new Date(end).getHours() !== Number(end.slice(11, 13))
                 ) {
                   setMessage("Choose a valid future local time.");
                   return;
                 }
+                const form = new FormData(event.currentTarget);
                 void submit({
+                  title: form.get("title"),
+                  description: form.get("description"),
+                  privacy: form.get("privacy"),
+                  thumbnail,
                   repeat,
                   zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
                   count:
@@ -201,6 +232,54 @@ function Schedule() {
                 });
               }}
             >
+              <label className="block">
+                YouTube event title
+                <Input name="title" required maxLength={100} />
+              </label>
+              <label className="block">
+                Description
+                <textarea
+                  name="description"
+                  maxLength={5000}
+                  className="block w-full rounded-md border bg-background p-2"
+                />
+              </label>
+              <label className="block">
+                Visibility
+                <select
+                  name="privacy"
+                  className="block w-full rounded-md border bg-background p-2"
+                >
+                  <option value="private">Private</option>
+                  <option value="unlisted">Unlisted</option>
+                  <option value="public">Public</option>
+                </select>
+              </label>
+              <label className="block">
+                Thumbnail (optional, JPEG or PNG up to 2 MB)
+                <Input
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  disabled={reading}
+                  onChange={(e) => {
+                    setThumbnail(null);
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (file.size > 2097152) {
+                      setMessage("Choose an image under 2 MB.");
+                      e.target.value = "";
+                      return;
+                    }
+                    const reader = new FileReader();
+                    setReading(true);
+                    reader.onload = () => setThumbnail(String(reader.result));
+                    reader.onerror = () =>
+                      setMessage("Could not read thumbnail.");
+                    reader.onloadend = () => setReading(false);
+                    reader.readAsDataURL(file);
+                  }}
+                />
+              </label>
               {saved.length > 0 && (
                 <label className="block">
                   Load saved playlist
@@ -338,7 +417,11 @@ function Schedule() {
                 </Link>
                 .
               </p>
-              <Button disabled={busy}>Schedule broadcast</Button>
+              <p>
+                Allow at least 90 seconds for event setup. The worker prepares
+                media one minute before the start.
+              </p>
+              <Button disabled={busy || reading}>Schedule broadcast</Button>
             </form>
           )}
         </Card>

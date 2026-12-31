@@ -7,6 +7,9 @@ const error = (error: string, status = 400) =>
 const fields = {
   id: true,
   videoId: true,
+  youtubeId: true,
+  eventState: true,
+  settings: { select: { title: true, privacy: true } },
   tracks: true,
   channelId: true,
   startsAt: true,
@@ -73,6 +76,10 @@ export async function POST(req: Request) {
   const {
     videoId,
     tracks = [],
+    title,
+    description = "",
+    privacy = "private",
+    thumbnail = null,
     channelId,
     startsAt: iso,
     endsAt: end,
@@ -88,6 +95,34 @@ export async function POST(req: Request) {
     tracks.some((id) => typeof id !== "string")
   )
     return error("Choose up to 200 videos.");
+  if (
+    typeof title !== "string" ||
+    !title.trim() ||
+    title.length > 100 ||
+    typeof description !== "string" ||
+    description.length > 5000 ||
+    /[<>]/.test(title + description) ||
+    !["private", "public", "unlisted"].includes(privacy)
+  )
+    return error(
+      "Check the event title, description and visibility. Angle brackets are not allowed.",
+    );
+  if (thumbnail !== null) {
+    if (
+      typeof thumbnail !== "string" ||
+      thumbnail.length > 2800000 ||
+      !/^data:image\/(png|jpeg);base64,[a-z0-9+/]+=*$/i.test(thumbnail)
+    )
+      return error("Choose a PNG or JPEG thumbnail up to 2 MB.");
+    const bytes = Buffer.from(thumbnail.split(",")[1]!, "base64");
+    if (
+      bytes.length > 2097152 ||
+      !(thumbnail.startsWith("data:image/png;")
+        ? bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a"
+        : bytes[0] === 255 && bytes[1] === 216)
+    )
+      return error("Invalid thumbnail.");
+  }
   const startsAt = new Date(typeof iso === "string" ? iso : NaN);
   if (
     typeof iso !== "string" ||
@@ -149,21 +184,34 @@ export async function POST(req: Request) {
   const lookup = () =>
     db.broadcast.findUnique({
       where: { userId_startsAt: { userId, startsAt } },
-      select: fields,
+      select: { ...fields, settings: true },
     });
   function replay(row: NonNullable<Awaited<ReturnType<typeof lookup>>>) {
+    if (
+      row.settings &&
+      (row.settings.title !== title.trim() ||
+        row.settings.description !== description ||
+        row.settings.privacy !== privacy ||
+        row.settings.thumbnail !== thumbnail)
+    )
+      return error("A different YouTube event is booked at this time.", 409);
     return (row.repeatRule ?? null) === repeatRule &&
       row.endsAt?.getTime() === +endsAt &&
       JSON.stringify(row.tracks ?? []) === JSON.stringify(tracks) &&
       row.videoId === videoId &&
       row.channelId === channelId
-      ? Response.json(row)
+      ? Response.json({
+          ...row,
+          settings: row.settings
+            ? { title: row.settings.title, privacy: row.settings.privacy }
+            : null,
+        })
       : error("That time is already booked. Choose another time.", 409);
   }
   const existing = await lookup();
   if (existing) return replay(existing);
-  if (startsAt.getTime() <= Date.now())
-    return error("Choose a future start time.");
+  if (startsAt.getTime() < Date.now() + 90000)
+    return error("Allow at least 90 seconds for YouTube setup.");
   const { videos, channel } = await options(userId);
   if (!channel || channel.id !== channelId)
     return error("Reconnect your YouTube channel in Profile.");
@@ -184,6 +232,9 @@ export async function POST(req: Request) {
         });
         if (conflict) return null;
       }
+      const { id: settingsId } = await tx.eventSettings.create({
+        data: { title: title.trim(), description, privacy, thumbnail },
+      });
       const seriesId = count > 1 ? crypto.randomUUID() : null;
       if (seriesId)
         await tx.broadcast.createMany({
@@ -191,6 +242,8 @@ export async function POST(req: Request) {
             userId,
             videoId,
             tracks,
+            settingsId,
+            eventState: "pending",
             channelId,
             ...window,
             repeatRule,
@@ -202,6 +255,8 @@ export async function POST(req: Request) {
           userId,
           videoId,
           tracks,
+          settingsId,
+          eventState: "pending",
           channelId,
           startsAt,
           endsAt,

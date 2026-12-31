@@ -3,7 +3,11 @@ import { addStreamJob } from "./queue.js";
 
 export async function dispatchDue(now = new Date()) {
   const due = await db.broadcast.findMany({
-    where: { status: "scheduled", startsAt: { lte: new Date(+now + 60000) } },
+    where: {
+      status: "scheduled",
+      OR: [{ eventState: null }, { eventState: "ready" }],
+      startsAt: { lte: new Date(+now + 60000) },
+    },
     orderBy: { startsAt: "asc" },
     take: 50,
   });
@@ -46,7 +50,9 @@ export async function dispatchDue(now = new Date()) {
           throw Error("Missing track");
         keys.push(item.s3Key);
       }
-      const streamKey = await decrypt(video.user.streamKey);
+      const streamKey = await decrypt(
+        booking.eventState ? (booking.eventKey ?? "") : video.user.streamKey,
+      );
       if (
         !/^[A-Za-z0-9_-]{10,200}$/.test(streamKey) ||
         !addStreamJob({

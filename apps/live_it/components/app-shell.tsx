@@ -18,6 +18,7 @@ import {
   PanelLeftClose,
   Radio,
   Settings,
+  Share2,
   Sparkles,
   User,
 } from "lucide-react"
@@ -56,6 +57,7 @@ const allWorkspaceNav: NavItem[] = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { name: "24/7 Playlists", href: "/playlists", icon: ListVideo, feature: "playlists" },
   { name: "OBS Live Relay", href: "/obs-relay", icon: Cast, feature: "obsRelay" },
+  { name: "Destinations", href: "/destinations", icon: Share2, feature: "destinations" },
   { name: "Schedule", href: "/schedule", icon: CalendarClock, feature: "schedule" },
   { name: "Studio", href: "/studio", icon: Radio, feature: "studio" },
   { name: "YouTube Links", href: "/youtube-links", icon: Link2, feature: "youtubeLinks" },

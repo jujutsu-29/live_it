@@ -1,21 +1,69 @@
 "use client"
 
-import { useState } from "react"
+import { Suspense, useState } from "react"
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import { signIn } from "next-auth/react"
-import { ArrowLeft } from "lucide-react"
+import { AlertCircle, ArrowLeft } from "lucide-react"
 import { BrandLogo } from "@/components/brand-logo"
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/hooks/use-toast"
 
-export default function SignInPage() {
+const AUTH_ERROR_MESSAGES: Record<string, { title: string; description: string }> = {
+  Configuration: {
+    title: "Authentication configuration error",
+    description:
+      "The server could not complete Google sign-in. Please verify AUTH_SECRET, Google OAuth credentials, database connectivity, and allowed callback URLs.",
+  },
+  AccessDenied: {
+    title: "Access denied",
+    description: "You do not have permission to sign in with this Google account.",
+  },
+  OAuthSignin: {
+    title: "Could not start Google sign-in",
+    description: "Unable to initiate the Google OAuth flow. Please try again in a moment.",
+  },
+  OAuthCallbackError: {
+    title: "Google sign-in failed",
+    description: "The sign-in callback returned an error. Please try signing in again.",
+  },
+  OAuthAccountNotLinked: {
+    title: "Account already linked",
+    description: "This email is already associated with another sign-in method.",
+  },
+  Verification: {
+    title: "Verification link expired",
+    description: "Your sign-in link has expired or was already used. Please request a new one.",
+  },
+  Default: {
+    title: "Unable to sign in",
+    description: "Something went wrong while signing you in. Please try again.",
+  },
+}
+
+function getSafeCallbackUrl(raw: string | null): string {
+  if (raw && raw.startsWith("/") && !raw.startsWith("//")) {
+    return raw
+  }
+  return "/video-library"
+}
+
+function SignInContent() {
   const [isLoading, setIsLoading] = useState(false)
+  const searchParams = useSearchParams()
   const { toast } = useToast()
 
+  const errorCode = searchParams.get("error")
+  const errorDetails = errorCode
+    ? AUTH_ERROR_MESSAGES[errorCode] ?? AUTH_ERROR_MESSAGES.Default
+    : null
+  const callbackUrl = getSafeCallbackUrl(searchParams.get("callbackUrl"))
+
   const handleGoogleSignIn = async () => {
+    if (isLoading) return
     setIsLoading(true)
     try {
-      await signIn("google", { redirectTo: "/video-library" })
+      await signIn("google", { redirectTo: callbackUrl })
     } catch {
       toast({
         title: "Sign in failed",
@@ -44,6 +92,26 @@ export default function SignInPage() {
         </div>
 
         <div className="rounded-2xl border border-border bg-card p-6 shadow-xl space-y-5">
+          {errorDetails && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-left"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+              <div className="space-y-0.5">
+                <p className="text-xs font-semibold text-foreground">{errorDetails.title}</p>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  {errorDetails.description}
+                </p>
+                {errorCode && (
+                  <p className="pt-0.5 font-mono text-[10px] text-muted-foreground/80">
+                    Code: {errorCode}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
           <Button
             onClick={() => void handleGoogleSignIn()}
             disabled={isLoading}
@@ -91,5 +159,19 @@ export default function SignInPage() {
         </div>
       </div>
     </div>
+  )
+}
+
+export default function SignInPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-background studio-glow flex items-center justify-center p-4">
+          <BrandLogo showBadge />
+        </div>
+      }
+    >
+      <SignInContent />
+    </Suspense>
   )
 }

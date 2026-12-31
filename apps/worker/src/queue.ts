@@ -1,77 +1,155 @@
-import { db } from '@liveit/db'; 
-import { downloadVideo, startStreaming } from './stream.js';
+import { db } from "@liveit/db";
+import { downloadVideo, isStreamActive, startStreaming } from "./stream.js";
+import { cleanupFileSafe } from "./watchdog.js";
 
-interface StreamJob {
-  id: string;        // Video ID
+export interface StreamJob {
+  id: string; // Video ID
   s3Key: string;
   streamKey: string;
+  jobId?: number; // Existing VideoJob ID if already persisted (e.g. scheduled job)
 }
 
-// Simple in-memory queue array
-const jobQueue: StreamJob[] = [];
-let isProcessing = false; // Flag to prevent processing multiple jobs at once
-
-// Function to add a job to the queue
-export function addStreamJob(job: StreamJob) {
-  jobQueue.push(job);
-  console.log(`📥 Added job for video ${job.id} to queue. Queue size: ${jobQueue.length}`);
-  // Start processing if not already running
-  processQueue(); 
+interface QueuedStreamJob extends StreamJob {
+  jobId: number;
 }
 
-// Function to process the next job in the queue
-async function processQueue() {
+const jobQueue: QueuedStreamJob[] = [];
+const queuedVideoIds = new Set<string>();
+let isProcessing = false;
+
+export function isJobQueued(videoId: string): boolean {
+  return queuedVideoIds.has(videoId);
+}
+
+/**
+ * Reconciles any orphaned DB rows left behind by a previous worker crash/restart
+ * so the UI never displays phantom live streams.
+ */
+export async function reconcileOrphanedStreams(): Promise<{
+  videosReconciled: number;
+  jobsReconciled: number;
+}> {
+  const [videoResult, jobResult] = await Promise.all([
+    db.video.updateMany({
+      where: { status: "streaming" },
+      data: { status: "stopped", live_stoppedAt: new Date() },
+    }),
+    db.videoJob.updateMany({
+      where: { status: "processing" },
+      data: { status: "failed" },
+    }),
+  ]);
+
+  console.log(
+    `🔄 Startup reconciliation: ${videoResult.count} orphaned streaming video(s) marked stopped, ${jobResult.count} stuck processing job(s) marked failed.`
+  );
+
+  return {
+    videosReconciled: videoResult.count,
+    jobsReconciled: jobResult.count,
+  };
+}
+
+/**
+ * Persists a pending VideoJob row (unless jobId was already created, e.g. by a schedule)
+ * and queues the stream for execution.
+ */
+export async function addStreamJob(
+  job: StreamJob
+): Promise<{ jobId: number; alreadyActive: boolean }> {
+  if (isStreamActive(job.id) || queuedVideoIds.has(job.id)) {
+    console.log(`⚠️ Video ${job.id} is already streaming or queued; skipping duplicate enqueue.`);
+    return { jobId: job.jobId ?? -1, alreadyActive: true };
+  }
+
+  let jobId = job.jobId;
+  if (jobId === undefined) {
+    const created = await db.videoJob.create({
+      data: {
+        videoId: job.id,
+        s3Key: job.s3Key,
+        status: "pending",
+      },
+    });
+    jobId = created.id;
+  }
+
+  const queuedJob: QueuedStreamJob = {
+    ...job,
+    jobId,
+  };
+
+  queuedVideoIds.add(job.id);
+  jobQueue.push(queuedJob);
+  console.log(
+    `📥 Added job #${jobId} for video ${job.id} to queue. Queue size: ${jobQueue.length}`
+  );
+
+  void processQueue();
+  return { jobId, alreadyActive: false };
+}
+
+async function processQueue(): Promise<void> {
   if (isProcessing || jobQueue.length === 0) {
-    return; // Don't process if already busy or queue is empty
+    return;
   }
 
   isProcessing = true;
-  const job = jobQueue.shift(); // Get the next job (FIFO)
+  const job = jobQueue.shift();
 
   if (!job) {
     isProcessing = false;
-    return; 
+    return;
   }
 
-  console.log(`🛠️ Processing job for video ${job.id}...`);
+  console.log(`🛠️ Processing job #${job.jobId} for video ${job.id}...`);
+  let localPath: string | null = null;
 
   try {
-    // --- The actual long-running work ---
-    console.log(`⬇️ Downloading video for job ${job.id}...`);
-    const localPath = await downloadVideo(job.s3Key);
+    await db.videoJob.update({
+      where: { id: job.jobId },
+      data: { status: "processing" },
+    });
 
-    console.log(`▶️ Starting stream for job ${job.id}...`);
-    // Pass the actual streamKey here
-    startStreaming(job.id, job.streamKey, localPath); 
+    console.log(`⬇️ Downloading video for job #${job.jobId} (${job.id})...`);
+    localPath = await downloadVideo(job.s3Key);
+
+    console.log(`▶️ Starting stream for job #${job.jobId} (${job.id})...`);
+    startStreaming(job.id, job.streamKey, localPath, { jobId: job.jobId });
 
     await db.video.updateMany({
       where: { id: job.id },
-      data: { status: 'streaming', live_startedAt: new Date() },
+      data: { status: "streaming", live_startedAt: new Date() },
     });
-    console.log(`✅ Job completed for video ${job.id}.`);
-    // --- Work finished ---
 
+    console.log(`✅ Stream started for job #${job.jobId} (video ${job.id}).`);
   } catch (error) {
-    console.error(`❌ Job failed for video ${job.id}:`, error);
-    // Optionally update DB status to 'failed'
+    console.error(`❌ Job #${job.jobId} failed for video ${job.id}:`, error);
+    if (localPath) {
+      cleanupFileSafe(localPath);
+    }
     try {
-      await db.video.updateMany({
-        where: { id: job.id },
-        data: { status: 'failed' }, // Mark as failed
-      });
+      await Promise.all([
+        db.video.updateMany({
+          where: { id: job.id },
+          data: { status: "failed", live_stoppedAt: new Date() },
+        }),
+        db.videoJob.updateMany({
+          where: { id: job.jobId },
+          data: { status: "failed" },
+        }),
+      ]);
     } catch (dbError) {
-      console.error(`Failed to update status to 'failed' for video ${job.id}:`, dbError);
+      console.error(
+        `Failed to update DB status to 'failed' for job #${job.jobId} (video ${job.id}):`,
+        dbError
+      );
     }
   } finally {
-    isProcessing = false; // Release the lock
-    // Check if there are more jobs
-    setTimeout(processQueue, 1000); // Check again after a short delay
+    queuedVideoIds.delete(job.id);
+    isProcessing = false;
+    if (jobQueue.length > 0) {
+      setTimeout(() => void processQueue(), 500);
+    }
   }
 }
-
-// // Optional: Start processing automatically when the server starts
-// // (Call this once in your main server file)
-// export function startQueueWorker() {
-//     console.log("🚀 Queue worker started.");
-//     processQueue();
-// }

@@ -1,104 +1,92 @@
 import { type NextRequest, NextResponse } from "next/server"
+import { db } from "@liveit/db"
+import { auth } from "@/lib/auth"
+import { callWorker } from "@/lib/worker-client"
 
-interface StopStreamRequest {
-  streamId?: string
-  reason?: string
+interface StopStreamBody {
+  id?: string
+  videoId?: string
 }
 
 export async function POST(request: NextRequest) {
   try {
-    const { streamId, reason }: StopStreamRequest = await request.json()
+    const session = await auth()
+    const userId = session?.user?.id
 
-    // Mock stream termination
-    const endTime = new Date()
-    const startTime = new Date(endTime.getTime() - 30 * 60 * 1000) // Mock 30 min stream
-
-    const streamSummary = {
-      success: true,
-      streamId: streamId || `stream_${Date.now()}`,
-      status: "ended",
-      startedAt: startTime.toISOString(),
-      endedAt: endTime.toISOString(),
-      duration: Math.floor((endTime.getTime() - startTime.getTime()) / 1000),
-      reason: reason || "manual_stop",
-      finalStats: {
-        totalViewers: Math.floor(Math.random() * 1000) + 100,
-        peakViewers: Math.floor(Math.random() * 200) + 50,
-        averageViewTime: Math.floor(Math.random() * 600) + 300, // 5-15 minutes
-        totalViewTime: Math.floor(Math.random() * 50000) + 10000, // in seconds
-        chatMessages: Math.floor(Math.random() * 500) + 50,
-        likes: Math.floor(Math.random() * 100) + 20,
-        shares: Math.floor(Math.random() * 20) + 5,
-      },
-      recording: {
-        available: true,
-        url: `https://youtube.com/watch?v=${Math.random().toString(36).substring(2, 13)}`,
-        duration: Math.floor((endTime.getTime() - startTime.getTime()) / 1000),
-        size: "1.2 GB",
-        quality: "1080p",
-      },
-      analytics: {
-        engagement: "high",
-        retentionRate: "78%",
-        clickThroughRate: "12%",
-        subscribersGained: Math.floor(Math.random() * 50) + 5,
-      },
-      message: "Stream ended successfully",
+    if (!userId) {
+      return NextResponse.json(
+        { error: "Authentication required" },
+        { status: 401 },
+      )
     }
 
-    // Simulate processing delay
-    await new Promise((resolve) => setTimeout(resolve, 1000))
+    let body: StopStreamBody
+    try {
+      body = (await request.json()) as StopStreamBody
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid request payload" },
+        { status: 400 },
+      )
+    }
 
-    return NextResponse.json(streamSummary, { status: 200 })
-  } catch (error) {
-    console.error("Stop stream error:", error)
+    const videoId = (body.id ?? body.videoId ?? "").trim()
+    if (!videoId) {
+      return NextResponse.json(
+        { error: "Video ID is required" },
+        { status: 400 },
+      )
+    }
+
+    const video = await db.video.findUnique({
+      where: { id: videoId },
+      select: {
+        id: true,
+        userId: true,
+        status: true,
+      },
+    })
+
+    if (!video) {
+      return NextResponse.json(
+        { error: "Video not found" },
+        { status: 404 },
+      )
+    }
+
+    if (video.userId !== userId) {
+      return NextResponse.json(
+        { error: "You do not have permission to stop this stream" },
+        { status: 403 },
+      )
+    }
+
+    const workerRes = await callWorker("/stop-stream", {
+      id: video.id,
+      userId,
+    })
+
+    if (!workerRes.ok) {
+      return NextResponse.json(
+        { error: workerRes.error || "Failed to stop broadcast" },
+        { status: workerRes.status >= 400 ? workerRes.status : 502 },
+      )
+    }
+
     return NextResponse.json(
       {
-        error: "Failed to stop stream",
-        message: "Unable to properly terminate the stream. Please try again.",
-        details: error instanceof Error ? error.message : "Unknown error",
+        success: true,
+        id: video.id,
+        status: "stopped",
+        message: "Stream stopped successfully",
       },
+      { status: 200 },
+    )
+  } catch (error) {
+    console.error("Stop stream route error:", error)
+    return NextResponse.json(
+      { error: "Unable to stop stream. Please try again." },
       { status: 500 },
     )
   }
-}
-
-export async function GET(request: NextRequest) {
-  // Mock get recent streams
-  const mockRecentStreams = [
-    {
-      id: "stream_1",
-      title: "Weekly Tech Talk",
-      startedAt: "2024-12-12T14:00:00Z",
-      endedAt: "2024-12-12T15:30:00Z",
-      duration: 5400, // 90 minutes
-      status: "completed",
-      stats: {
-        totalViewers: 245,
-        peakViewers: 89,
-        averageViewTime: 420,
-        totalViewTime: 102900,
-      },
-    },
-    {
-      id: "stream_2",
-      title: "Product Demo",
-      startedAt: "2024-12-10T16:00:00Z",
-      endedAt: "2024-12-10T17:00:00Z",
-      duration: 3600, // 60 minutes
-      status: "completed",
-      stats: {
-        totalViewers: 156,
-        peakViewers: 67,
-        averageViewTime: 380,
-        totalViewTime: 59280,
-      },
-    },
-  ]
-
-  return NextResponse.json({
-    success: true,
-    streams: mockRecentStreams,
-    total: mockRecentStreams.length,
-  })
 }

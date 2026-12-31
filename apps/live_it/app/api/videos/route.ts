@@ -1,36 +1,51 @@
-// packages/api/src/routes/videos.ts
+import { NextResponse } from "next/server";
 import { db } from "@liveit/db";
+import { auth } from "@/lib/auth";
 import { getSignedUrl } from "@aws-sdk/cloudfront-signer";
 
-export async function getUserVideos(userId: string) {
-  // fetch videos uploaded by user
-  const videos = await db.videoJob.findMany({
-    where: { userId },
-    select: {
-      id: true,
-    //   title: true,
-      s3Key: true,
-    //   duration: true,
-    //   thumbnailUrl: true
-    },
-  });
+export const dynamic = "force-dynamic";
 
-  // map videos to include CloudFront signed URL
-  const videosWithUrls = videos.map(video => {
-    if (!video.s3Key) return video;
+export async function GET() {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
-    const signedUrl = getSignedUrl({
-      url: `https://${process.env.CF_DOMAIN}/${video.s3Key}`,
-      keyPairId: process.env.CF_KEY_PAIR_ID!,
-      privateKey: process.env.CF_PRIVATE_KEY!,
-      dateLessThan: new Date(Date.now() + 60 * 60 * 1000), // 1 hour expiry
+  try {
+    const videos = await db.video.findMany({
+      where: { userId: session.user.id },
+      include: { jobs: true },
+      orderBy: { addedDate: "desc" },
     });
 
-    return {
-      ...video,
-      previewUrl: signedUrl,
-    };
-  });
+    const cfDomain = process.env.CF_DOMAIN;
+    const cfKeyPairId = process.env.CF_KEY_PAIR_ID;
+    const cfPrivateKey = process.env.CF_PRIVATE_KEY;
 
-  return videosWithUrls;
+    const videosWithUrls = videos.map((video) => {
+      if (!video.s3Key || !cfDomain || !cfKeyPairId || !cfPrivateKey) {
+        return video;
+      }
+
+      const signedUrl = getSignedUrl({
+        url: `https://${cfDomain}/${video.s3Key}`,
+        keyPairId: cfKeyPairId,
+        privateKey: cfPrivateKey,
+        dateLessThan: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      });
+
+      return {
+        ...video,
+        previewUrl: signedUrl,
+      };
+    });
+
+    return NextResponse.json({ videos: videosWithUrls });
+  } catch (error) {
+    console.error("Failed to fetch user videos:", error);
+    return NextResponse.json(
+      { error: "Failed to fetch videos" },
+      { status: 500 },
+    );
+  }
 }

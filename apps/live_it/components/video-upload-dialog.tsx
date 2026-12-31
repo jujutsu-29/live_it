@@ -25,7 +25,7 @@ interface VideoUploadDialogProps {
 }
 
 const ALLOWED_FORMATS = ["video/mp4", "video/webm", "video/quicktime"]
-const MAX_FILE_SIZE = 5 * 1024 * 1024 * 1024 // 5GB
+const MAX_FILE_SIZE = 2 * 1024 * 1024 * 1024 // 2GB
 const ALLOWED_EXTENSIONS = [".mp4", ".webm", ".mov"]
 
 function formatBytes(bytes: number) {
@@ -57,7 +57,7 @@ export function VideoUploadDialog({ open, onOpenChange, onUploadSuccess }: Video
     if (file.size > MAX_FILE_SIZE) {
       return {
         valid: false,
-        error: `File size exceeds 5GB limit. Your file is ${(file.size / (1024 * 1024 * 1024)).toFixed(2)}GB`,
+        error: `File size exceeds 2GB limit. Your file is ${(file.size / (1024 * 1024 * 1024)).toFixed(2)}GB`,
       }
     }
     return { valid: true }
@@ -212,6 +212,7 @@ export function VideoUploadDialog({ open, onOpenChange, onUploadSuccess }: Video
       const formDataUrl = new FormData()
       formDataUrl.append("fileName", titleForToast)
       formDataUrl.append("contentType", selectedFile.type)
+      formDataUrl.append("fileSize", String(selectedFile.size))
 
       const urlResponse = await generatePresignedUploadUrl(formDataUrl)
       if (!urlResponse.success || !urlResponse.url || !urlResponse.key) {
@@ -363,7 +364,7 @@ export function VideoUploadDialog({ open, onOpenChange, onUploadSuccess }: Video
                   <span className="text-primary underline underline-offset-4">browse</span>
                 </p>
                 <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
-                  {["MP4", "WEBM", "MOV", "Max 5 GB"].map((tag) => (
+                  {["MP4", "WEBM", "MOV", "Max 2 GB"].map((tag) => (
                     <span
                       key={tag}
                       className="rounded border border-border bg-secondary/70 px-2 py-0.5 font-mono text-[10px] text-muted-foreground"

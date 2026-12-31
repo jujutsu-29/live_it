@@ -13,7 +13,7 @@ const AUTH_ERROR_MESSAGES: Record<string, { title: string; description: string }
   Configuration: {
     title: "Authentication configuration error",
     description:
-      "The server could not complete Google sign-in. Please verify AUTH_SECRET, Google OAuth credentials, database connectivity, and allowed callback URLs.",
+      "Google sign-in is temporarily unavailable due to a server configuration issue. Please try again in a moment.",
   },
   AccessDenied: {
     title: "Access denied",

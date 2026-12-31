@@ -290,7 +290,7 @@ function ProfileContent() {
                     Encrypted at rest
                   </div>
                   <p className="leading-relaxed">
-                    Your OAuth tokens and RTMP stream key are encrypted before storage and decrypted only when launching a broadcast worker.
+                    Your OAuth tokens and RTMP stream key are encrypted before storage and decrypted only when launching a live broadcast.
                   </p>
                 </div>
               </div>

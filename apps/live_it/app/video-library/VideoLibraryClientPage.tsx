@@ -42,7 +42,6 @@ import {
 import { useToast } from "@/hooks/use-toast"
 import { fetchVideos } from "@/lib/actions/videos"
 import { getUserStreamKey } from "@/lib/actions/user"
-import { decrypt } from "@/lib/actions/crypto"
 import { features } from "@/lib/features"
 import { cn } from "@/lib/utils"
 
@@ -285,17 +284,21 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
     if (!deleteTarget) return
     setIsDeleting(true)
     try {
-      await axios.post("/api/worker/delete-video", { id: deleteTarget.id })
+      await axios.post("/api/delete-video", { id: deleteTarget.id })
       setVideos((prev) => prev.filter((video) => video.id !== deleteTarget.id))
       toast({
         title: "Video Deleted",
         description: `"${deleteTarget.title}" has been removed from your library.`,
       })
       setDeleteTarget(null)
-    } catch {
+    } catch (error) {
+      const message =
+        axios.isAxiosError(error) && typeof error.response?.data?.error === "string"
+          ? error.response.data.error
+          : "Could not delete the video right now. Please try again."
       toast({
         title: "Delete Failed",
-        description: "Could not delete the video right now. Please try again.",
+        description: message,
         variant: "destructive",
       })
     } finally {
@@ -323,19 +326,17 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
         return
       }
 
-      const decryptedStreamKey = await decrypt(streamKey)
-      const { data } = await axios.post("/api/worker/start-stream", {
+      const { data } = await axios.post("/api/start-stream", {
         id: video.id,
-        streamKey: decryptedStreamKey,
       })
 
-      if (!data || data.error) throw new Error("Failed to start stream")
+      if (!data || data.error) throw new Error(data?.error || "Failed to start stream")
 
       setLiveStreams((prev) => ({
         ...prev,
         [video.id]: {
-          youtubeUrl: data.youtubeUrl,
-          streamId: data.streamId,
+          youtubeUrl: data.youtubeUrl || "#",
+          streamId: data.streamId || video.id,
           startedAt: data.startedAt || new Date().toISOString(),
         },
       }))
@@ -348,10 +349,14 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
         title: "Broadcast Queued",
         description: `"${video.title}" is going live to YouTube.`,
       })
-    } catch {
+    } catch (error) {
+      const message =
+        axios.isAxiosError(error) && typeof error.response?.data?.error === "string"
+          ? error.response.data.error
+          : "Please verify your YouTube stream key and try again."
       toast({
         title: "Unable to start stream",
-        description: "Please verify your YouTube stream key and try again.",
+        description: message,
         variant: "destructive",
       })
     } finally {
@@ -362,9 +367,9 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
   const handleStopStream = async (video: UploadedVideo) => {
     try {
       setLoadingStreamId(video.id)
-      const { data } = await axios.post("/api/worker/stop-stream", { id: video.id })
+      const { data } = await axios.post("/api/stop-stream", { id: video.id })
 
-      if (data?.error) throw new Error("Failed to stop stream")
+      if (data?.error) throw new Error(data.error)
 
       setLiveStreams((prev) => {
         const next = { ...prev }
@@ -380,10 +385,14 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
         title: "Stream Stopped",
         description: `"${video.title}" broadcast has ended.`,
       })
-    } catch {
+    } catch (error) {
+      const message =
+        axios.isAxiosError(error) && typeof error.response?.data?.error === "string"
+          ? error.response.data.error
+          : "Please try again."
       toast({
         title: "Unable to stop stream",
-        description: "Please try again.",
+        description: message,
         variant: "destructive",
       })
     } finally {
@@ -989,7 +998,7 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                 <span className="font-medium text-foreground">
                   &ldquo;{deleteTarget?.title}&rdquo;
                 </span>{" "}
-                from your S3 library and database. This action cannot be undone.
+                from your video library. This action cannot be undone.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

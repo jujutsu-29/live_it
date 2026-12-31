@@ -1,189 +1,236 @@
-import { spawn, ChildProcess } from "child_process";
+import { spawn } from "child_process";
 import path from "path";
 import fs from "fs";
-import fetch from "node-fetch";
+import os from "os";
+import { Readable } from "stream";
+import { pipeline } from "stream/promises";
 import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import os from 'os';
-import { Writable } from 'stream'; // Import Writable for type checking
-import { pipeline } from 'stream/promises'; // Import pipeline for efficient streaming
-
-let ffmpegProcess: ReturnType<typeof spawn> | null = null;
-
+import { db } from "@liveit/db";
+import {
+  StreamWatchdog,
+  cleanupFileSafe,
+  cleanupOrphanedDownloads,
+} from "./watchdog.js";
 
 const s3 = new S3Client({
-  region: process.env.AWS_REGION!,
-  credentials: {
-    accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
-    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
-  },
+  region: process.env.AWS_REGION || "us-east-1",
+  ...(process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY
+    ? {
+        credentials: {
+          accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+          secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+        },
+      }
+    : {}),
 });
 
-interface StreamData {
-  ffmpegProcess: ChildProcess;
+interface ActiveStreamEntry {
+  watchdog: StreamWatchdog;
   filePath: string;
+  jobId?: number;
 }
 
-const activeStreams = new Map<string, StreamData>();
+const activeStreams = new Map<string, ActiveStreamEntry>();
 
+const homeDir = os.homedir() || "/root";
+export const defaultDownloadDir = path.join(homeDir, "video_downloads");
 
-const homeDir = os.homedir() || '/root'; // Get home directory or default to /root
-const defaultDownloadDir = path.join(homeDir, 'video_downloads');
+export function getActiveStreamCount(): number {
+  return activeStreams.size;
+}
 
-export async function downloadVideo(s3Key: string, outputDir = defaultDownloadDir): Promise<string> {
-  if (!s3Key) throw new Error("❌ s3Key is required");
+export function isStreamActive(id: string): boolean {
+  return activeStreams.has(id);
+}
 
-  const bucket = process.env.AWS_S3_BUCKET!;
-  const region = process.env.AWS_REGION!;
+export function cleanupStartupDownloads(outputDir = defaultDownloadDir): number {
+  const activeFiles = new Set(
+    Array.from(activeStreams.values()).map((entry) => entry.filePath)
+  );
+  return cleanupOrphanedDownloads(outputDir, activeFiles);
+}
 
-  // Basic check for environment variables
+export async function downloadVideo(
+  s3Key: string,
+  outputDir = defaultDownloadDir
+): Promise<string> {
+  if (!s3Key) throw new Error("s3Key is required");
+
+  const bucket = process.env.AWS_S3_BUCKET;
+  const region = process.env.AWS_REGION;
+
   if (!bucket || !region) {
-    throw new Error("❌ AWS S3 Bucket or Region environment variable is not set.");
+    throw new Error("AWS_S3_BUCKET or AWS_REGION environment variable is not set.");
   }
-  console.log(`🌍 S3 Bucket: ${bucket}, Region: ${region}`);
 
   if (!fs.existsSync(outputDir)) {
     fs.mkdirSync(outputDir, { recursive: true });
   }
 
-  const fileName = path.basename(s3Key);
-  const outputPath = path.join(outputDir, fileName);
+  const safeBaseName = path.basename(s3Key);
+  const outputPath = path.join(outputDir, `${Date.now()}-${safeBaseName}`);
 
-  // Optional: Clean up existing file if present
   if (fs.existsSync(outputPath)) {
-    console.warn(`⚠️ Deleting existing file at ${outputPath}`);
-    try {
-      fs.unlinkSync(outputPath);
-    } catch (unlinkErr) {
-      console.error(`Error deleting existing file: ${unlinkErr}`);
-      // Decide if this is a fatal error or if you can continue
-    }
+    cleanupFileSafe(outputPath);
   }
 
-  // Generate presigned URL (valid 1 hour)
   const command = new GetObjectCommand({ Bucket: bucket, Key: s3Key });
   const s3Url = await getSignedUrl(s3, command, { expiresIn: 3600 });
 
-  console.log(`⬇️ Downloading from S3: ${s3Url}`);
+  console.log(`⬇️ Downloading S3 object ${s3Key}...`);
 
-  // Fetch the video
   const response = await fetch(s3Url);
   if (!response.ok) {
-    throw new Error(`Failed to download video: ${response.status} ${response.statusText}`);
+    throw new Error(
+      `Failed to download video: ${response.status} ${response.statusText}`
+    );
   }
   if (!response.body) {
-    throw new Error("❌ Response body is null, cannot download.");
+    throw new Error("Response body is null, cannot download.");
   }
 
-  // --- Stream the download directly to the file ---
   const fileStream = fs.createWriteStream(outputPath);
 
   try {
-    // Pipe the response body (ReadableStream) into the file stream (Writable)
-    // Ensure response.body is compatible with Node.js Writable stream
-    // @ts-ignore - Node's fetch response.body should be pipeable to fs.createWriteStream
-    await pipeline(response.body, fileStream);
-
+    // Convert Web ReadableStream from global fetch to Node.js Readable
+    const nodeReadable = Readable.fromWeb(
+      response.body as unknown as import("stream/web").ReadableStream
+    );
+    await pipeline(nodeReadable, fileStream);
     console.log(`✅ Downloaded video to ${outputPath}`);
     return outputPath;
   } catch (streamError) {
     console.error("❌ Error during file stream write:", streamError);
-    // Attempt to clean up the partial file on error
-    try {
-      if (fs.existsSync(outputPath)) {
-        fs.unlinkSync(outputPath);
-        console.log(`🧹 Cleaned up partial file: ${outputPath}`);
-      }
-    } catch (cleanupErr) {
-      console.error(`Error cleaning up partial file: ${cleanupErr}`);
-    }
-    // Re-throw the error to indicate download failure
+    cleanupFileSafe(outputPath);
     throw new Error(`Failed to write video to disk: ${streamError}`);
   }
 }
 
-export function startStreaming(id: string, streamKey: string, inputFile: string) {
-  console.log(`🎥 Starting FFmpeg stream from ${inputFile} ...`);
-
-  ffmpegProcess = spawn("ffmpeg", [
-    "-re",                   // Read the input at its native frame rate (important for streaming)
-    "-stream_loop", "-1",    // Loop the video infinitely
-    "-i", inputFile,         // Your source video
-    "-c:v", "copy",          // ❗ Key Change: Copy the video stream directly
-    "-c:a", "copy",          // ❗ Key Change: Copy the audio stream directly
-    "-f", "flv",             // The container format YouTube expects
-    `rtmp://a.rtmp.youtube.com/live2/${streamKey}`,
-  ]);
-
-  // const ffmpegArgs = [
-  //   "-re",                   // Read input at native frame rate
-  //   "-stream_loop", "-1",    // Loop the video infinitely
-  //   "-i", inputFile,         // Input file
-
-  //   // --- Video Re-encoding, Scaling & Bitrate Control ---
-  //   "-c:v", "libx264",       // Re-encode video using H.264
-  //   "-preset", "veryfast",   // Faster encoding preset (lower quality, less CPU)
-  //   "-vf", "scale=2560:1440", // Scale video filter to 2560x1440
-  //   "-b:v", "6000k",         // Target video bitrate (6000 Kbps = 6 Mbps)
-  //   "-maxrate", "6800k",     // **Set max bitrate to YouTube's recommendation**
-  //   "-bufsize", "12000k",    // Buffer size (often ~2x bitrate)
-  //   "-pix_fmt", "yuv420p",   // Standard pixel format
-  //   "-g", "50",              // Keyframe interval (~2 seconds for 25/30fps)
-
-  //   // --- Audio ---
-  //   "-c:a", "copy",          // Try copying audio first (saves CPU)
-  //   // If audio copy fails, re-encode:
-  //   // "-c:a", "aac",
-  //   // "-b:a", "128k",
-
-  //   // --- Output ---
-  //   "-f", "flv",             // Output format for RTMP
-  //   `rtmp://a.rtmp.youtube.com/live2/${streamKey}`, // YouTube ingest URL
-  // ];
-
-  // const ffmpegProcess = spawn("ffmpeg", ffmpegArgs);
-
-  ffmpegProcess?.stderr?.on('data', (data) => {
-    console.error(`FFmpeg stderr: ${data.toString()}`);
-  });
-
-  activeStreams.set(id, { ffmpegProcess, filePath: inputFile });
-
-  ffmpegProcess.on('error', (err) => {
-    console.error('Failed to start FFmpeg process:', err);
-  });
-
-  ffmpegProcess.on("close", code => console.log(`FFmpeg id- ${id} exited with code ${code}`));
+export interface StartStreamingOptions {
+  jobId?: number;
 }
 
-function cleanupFile(filePath: string) {
-  try {
-    fs.unlinkSync(filePath);
-    console.log(`🧹 Deleted temp file: ${filePath}`);
-  } catch (err) {
-    console.error("Cleanup error:", err);
-  }
-}
+export function startStreaming(
+  id: string,
+  streamKey: string,
+  inputFile: string,
+  options: StartStreamingOptions = {}
+): StreamWatchdog {
+  const { jobId } = options;
+  console.log(`🎥 Starting FFmpeg stream for video ${id} from ${inputFile}...`);
 
-export async function killStreaming(id: string) {
-  try {
-    const streamCurrent = activeStreams.get(id);
-
-    if (streamCurrent) {
-      streamCurrent.ffmpegProcess.kill("SIGKILL");
+  const watchdog = new StreamWatchdog({
+    id,
+    inputFile,
+    earlyFailureMs: 10_000,
+    healthyThresholdMs: 15_000,
+    maxRetries: 3,
+    baseBackoffMs: 2_000,
+    spawnProcess: () =>
+      spawn("ffmpeg", [
+        "-re",
+        "-stream_loop",
+        "-1",
+        "-i",
+        inputFile,
+        "-c:v",
+        "copy",
+        "-c:a",
+        "copy",
+        "-f",
+        "flv",
+        `rtmp://a.rtmp.youtube.com/live2/${streamKey}`,
+      ]),
+    onFailed: async (reason) => {
       activeStreams.delete(id);
-      console.log(`Stream ${id} stopped`);
+      console.error(`❌ Stream ${id} failed: ${reason}`);
+      try {
+        await db.video.updateMany({
+          where: { id },
+          data: { status: "failed", live_stoppedAt: new Date() },
+        });
+        if (jobId !== undefined) {
+          await db.videoJob.updateMany({
+            where: { id: jobId },
+            data: { status: "failed" },
+          });
+        } else {
+          await db.videoJob.updateMany({
+            where: { videoId: id, status: "processing" },
+            data: { status: "failed" },
+          });
+        }
+      } catch (dbErr) {
+        console.error(`Failed to mark video/job failed for ${id}:`, dbErr);
+      }
+    },
+    onStopped: async () => {
+      activeStreams.delete(id);
+      console.log(`🛑 Stream ${id} stopped cleanly.`);
+      try {
+        await db.video.updateMany({
+          where: { id },
+          data: { status: "stopped", live_stoppedAt: new Date() },
+        });
+        if (jobId !== undefined) {
+          await db.videoJob.updateMany({
+            where: { id: jobId },
+            data: { status: "done" },
+          });
+        } else {
+          await db.videoJob.updateMany({
+            where: { videoId: id, status: { in: ["pending", "processing"] } },
+            data: { status: "done" },
+          });
+        }
+      } catch (dbErr) {
+        console.error(`Failed to mark video/job stopped for ${id}:`, dbErr);
+      }
+    },
+  });
 
-      setTimeout(() => {
-        cleanupFile(streamCurrent.filePath); 
-      }, 5000);
+  activeStreams.set(id, { watchdog, filePath: inputFile, jobId });
+  watchdog.start();
+  return watchdog;
+}
 
-    } else {
-      console.log(`Stream ${id} not found, it might be already stopped.`);
-    }
-
-  } catch (error) {
-    console.error("Error stopping stream:", error);
-    throw error;
+export async function killStreaming(id: string): Promise<void> {
+  const entry = activeStreams.get(id);
+  if (entry) {
+    await entry.watchdog.stop();
+    activeStreams.delete(id);
+    return;
   }
+
+  console.log(`Stream ${id} not active in memory; ensuring DB status is stopped.`);
+  try {
+    await db.video.updateMany({
+      where: { id },
+      data: { status: "stopped", live_stoppedAt: new Date() },
+    });
+    await db.videoJob.updateMany({
+      where: { videoId: id, status: { in: ["pending", "processing"] } },
+      data: { status: "done" },
+    });
+  } catch (err) {
+    console.error(`Failed to update DB while stopping inactive stream ${id}:`, err);
+  }
+}
+
+export async function stopAllStreams(): Promise<void> {
+  const entries = Array.from(activeStreams.entries());
+  if (entries.length === 0) return;
+
+  console.log(`🛑 Stopping ${entries.length} active stream(s) for shutdown...`);
+  await Promise.allSettled(
+    entries.map(async ([id, entry]) => {
+      try {
+        await entry.watchdog.stop();
+      } catch (err) {
+        console.error(`Error stopping stream ${id} during shutdown:`, err);
+      }
+    })
+  );
+  activeStreams.clear();
 }

@@ -17,7 +17,7 @@ type Booking = {
 type Options = {
   videos: { id: string; title: string }[];
   channel: { id: string; name: string } | null;
-  latest: Booking | null;
+  bookings: Booking[];
 };
 async function request(init?: RequestInit, path = "") {
   const response = await fetch("/api/schedule" + path, {
@@ -37,7 +37,7 @@ function Schedule() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [time, setTime] = useState("");
-  const latest = data?.latest;
+
   useEffect(() => {
     let active = true;
     const refresh = () =>
@@ -57,7 +57,7 @@ function Schedule() {
       clearInterval(timer);
     };
   }, [busy, !!data]);
-  async function submit(body?: object) {
+  async function submit(body?: object, id?: string) {
     setBusy(true);
     setMessage("");
     try {
@@ -67,14 +67,13 @@ function Schedule() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body),
           })
-        : await request(
-            { method: "DELETE" },
-            "?id=" + encodeURIComponent(latest!.id),
-          );
-      setData({
-        ...data!,
-        latest: body ? result : { ...latest!, status: result.status },
-      });
+        : await request({ method: "DELETE" }, "?id=" + encodeURIComponent(id!));
+      setMessage(
+        body
+          ? "Booking " + result.id + " - " + result.status
+          : "Booking cancelled",
+      );
+      setData(await request());
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Please retry.");
     } finally {
@@ -88,13 +87,13 @@ function Schedule() {
   return (
     <div className="max-w-xl space-y-5">
       {message && (
-        <p role="alert" className="text-destructive">
+        <p role="alert" className="font-medium">
           {message}
         </p>
       )}
       {!data && !message && <p>Loading broadcasts...</p>}
-      {latest && (
-        <Card className="p-5 space-y-2" role="status">
+      {data?.bookings.map((latest) => (
+        <Card key={latest.id} className="p-5 space-y-2" role="status">
           <h2 className="font-semibold capitalize">
             {latest.status === "scheduled"
               ? "Booking confirmed"
@@ -112,7 +111,11 @@ function Schedule() {
           <p>{format(new Date(latest.startsAt))}</p>
           <p className="text-xs text-muted-foreground">Booking {latest.id}</p>
           {latest.status === "scheduled" && (
-            <Button variant="outline" disabled={busy} onClick={() => submit()}>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => submit(undefined, latest.id)}
+            >
               Cancel booking
             </Button>
           )}
@@ -123,8 +126,8 @@ function Schedule() {
             </p>
           )}
         </Card>
-      )}
-      {data && latest?.status !== "scheduled" && (
+      ))}
+      {data && (
         <Card className="p-5">
           {!data.channel ? (
             <Link className="underline" href="/profile">
@@ -205,7 +208,7 @@ function Schedule() {
                 <Link href="/video-library" className="underline">
                   video library
                 </Link>
-                . Only one upcoming broadcast is allowed.
+                .
               </p>
               <Button disabled={busy}>Schedule broadcast</Button>
             </form>

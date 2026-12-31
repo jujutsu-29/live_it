@@ -12,7 +12,7 @@ export async function dispatchDue(now = new Date()) {
     // Cancellation and competing workers use the same conditional transition.
     const claim = await db.broadcast.updateMany({
       where: { id, status: "scheduled" },
-      data: { status: "starting", pendingOwner: null },
+      data: { status: "starting" },
     });
     if (!claim.count) continue;
     try {

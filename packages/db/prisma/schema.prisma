@@ -79,8 +79,7 @@ model Broadcast {
   channelId String
   startsAt DateTime @db.Timestamptz(3)
   status String @default("scheduled")
-  // Unique while scheduled, released on cancellation or dispatch.
-  pendingOwner String? @unique
+
 
   @@unique([userId, startsAt])
   @@index([status, startsAt])

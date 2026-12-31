@@ -50,15 +50,15 @@ async function options(userId: string) {
 export async function GET() {
   const userId = (await auth())?.user?.id;
   if (!userId) return error("Sign in to schedule a stream.", 401);
-  const latest = await db.broadcast.findFirst({
-    where: { userId },
-    orderBy: [
-      { pendingOwner: { sort: "asc", nulls: "last" } },
-      { id: "desc" },
-    ],
+  const bookings = await db.broadcast.findMany({
+    where: {
+      userId,
+      status: { in: ["scheduled", "starting", "streaming", "failed"] },
+    },
+    orderBy: { startsAt: "asc" },
     select: fields,
   });
-  return Response.json({ ...(await options(userId)), latest });
+  return Response.json({ ...(await options(userId)), bookings });
 }
 
 export async function POST(req: Request) {
@@ -102,7 +102,7 @@ export async function POST(req: Request) {
   try {
     return Response.json(
       await db.broadcast.create({
-        data: { userId, pendingOwner: userId, videoId, channelId, startsAt },
+        data: { userId, videoId, channelId, startsAt },
         select: fields,
       }),
       { status: 201 },
@@ -112,7 +112,7 @@ export async function POST(req: Request) {
     const winner = await lookup();
     return winner
       ? replay(winner)
-      : error("Cancel your upcoming broadcast before booking another.", 409);
+      : error("Choose a different start time.", 409);
   }
 }
 
@@ -123,7 +123,7 @@ export async function DELETE(req: Request) {
   if (!id) return error("Choose a booking.");
   const result = await db.broadcast.updateMany({
     where: { id, userId, status: "scheduled" },
-    data: { pendingOwner: null, status: "cancelled" },
+    data: { status: "cancelled" },
   });
   if (!result.count)
     return error(

@@ -39,12 +39,7 @@ function setup() {
           (r) => r.userId === key.userId && +r.startsAt === +key.startsAt,
         ),
       create: ({ data }) => {
-        if (
-          rows.some(
-            (r) =>
-              r.pendingOwner === data.userId || +r.startsAt === +data.startsAt,
-          )
-        )
+        if (rows.some((r) => +r.startsAt === +data.startsAt))
           throw { code: "P2002" };
         const row = { ...data, id: String(rows.length), status: "scheduled" };
         rows.push(row);
@@ -96,7 +91,7 @@ test("concurrent retries share a booking and competing workers dispatch once", a
   assert.equal(rows.length, 1);
   assert.equal(
     (await book({ startsAt: new Date(time + 60000).toISOString() })).status,
-    409,
+    201,
   );
   await dispatchDue(new Date(time - 1));
   assert.equal(jobs.length, 0);

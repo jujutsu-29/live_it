@@ -10,6 +10,8 @@ import { Card } from "@/components/ui/card";
 type Booking = {
   id: string;
   startsAt: string;
+  seriesId: string | null;
+  repeatRule: string | null;
   endsAt: string | null;
   status: string;
   videoId: string;
@@ -37,6 +39,7 @@ function Schedule() {
   const [data, setData] = useState<Options>();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [repeat, setRepeat] = useState("once");
   const [end, setEnd] = useState("");
   const [time, setTime] = useState("");
 
@@ -59,7 +62,7 @@ function Schedule() {
       clearInterval(timer);
     };
   }, [busy, !!data]);
-  async function submit(body?: object, id?: string) {
+  async function submit(body?: object, id?: string, series = false) {
     setBusy(true);
     setMessage("");
     try {
@@ -69,7 +72,10 @@ function Schedule() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body),
           })
-        : await request({ method: "DELETE" }, "?id=" + encodeURIComponent(id!));
+        : await request(
+            { method: "DELETE" },
+            "?id=" + encodeURIComponent(id!) + (series ? "&series=1" : ""),
+          );
       setMessage(
         body
           ? "Booking " + result.id + " - " + result.status
@@ -114,7 +120,9 @@ function Schedule() {
             {format(new Date(latest.startsAt))}
             {latest.endsAt && " to " + format(new Date(latest.endsAt))}
           </p>
-          <p className="text-xs text-muted-foreground">Booking {latest.id}</p>
+          <p className="text-xs text-muted-foreground">
+            Booking {latest.id} {latest.repeatRule}
+          </p>
           {latest.status === "scheduled" && (
             <Button
               variant="outline"
@@ -122,6 +130,15 @@ function Schedule() {
               onClick={() => submit(undefined, latest.id)}
             >
               Cancel booking
+            </Button>
+          )}
+          {latest.seriesId && latest.status === "scheduled" && (
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => submit(undefined, latest.seriesId!, true)}
+            >
+              Cancel remaining series
             </Button>
           )}
           {latest.status === "failed" && (
@@ -156,6 +173,12 @@ function Schedule() {
                   return;
                 }
                 void submit({
+                  repeat,
+                  zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                  count:
+                    repeat === "once"
+                      ? 1
+                      : Number(new FormData(event.currentTarget).get("count")),
                   videoId: new FormData(event.currentTarget).get("video"),
                   channelId: data.channel?.id,
                   startsAt: date.toISOString(),
@@ -213,6 +236,31 @@ function Schedule() {
                   onChange={(e) => setEnd(e.target.value)}
                 />
               </label>
+              <label className="block">
+                Repeat
+                <select
+                  className="block bg-background border rounded-md p-2 w-full"
+                  value={repeat}
+                  onChange={(e) => setRepeat(e.target.value)}
+                >
+                  <option value="once">Once</option>
+                  <option value="daily">Daily</option>
+                  <option value="weekly">Weekly on the selected weekday</option>
+                </select>
+              </label>
+              {repeat !== "once" && (
+                <label className="block">
+                  Total broadcasts (including first)
+                  <Input
+                    name="count"
+                    type="number"
+                    min={2}
+                    max={52}
+                    defaultValue={4}
+                    required
+                  />
+                </label>
+              )}
               {valid && (
                 <p>
                   {format(date)} / {date.toUTCString()}

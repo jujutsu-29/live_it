@@ -9,6 +9,8 @@ const fields = {
   videoId: true,
   channelId: true,
   startsAt: true,
+  seriesId: true,
+  repeatRule: true,
   endsAt: true,
   status: true,
 } as const;
@@ -70,6 +72,9 @@ export async function POST(req: Request) {
     channelId,
     startsAt: iso,
     endsAt: end,
+    repeat = "once",
+    count = 1,
+    zone = "UTC",
   } = (await req.json().catch(() => null)) ?? {};
   if (typeof videoId !== "string" || typeof channelId !== "string")
     return error("Choose a video and YouTube channel.");
@@ -87,13 +92,58 @@ export async function POST(req: Request) {
     endsAt <= startsAt
   )
     return error("Choose an end time after the start.");
+  if (
+    !["once", "daily", "weekly"].includes(repeat) ||
+    !Number.isInteger(count) ||
+    count < 1 ||
+    count > 52 ||
+    (repeat === "once") !== (count === 1) ||
+    typeof zone !== "string"
+  )
+    return error("Choose 2 to 52 daily or weekly broadcasts.");
+  const repeatRule = count === 1 ? null : [repeat, count, zone].join(" ");
+  const windows = [{ startsAt, endsAt }];
+  if (count > 1) {
+    try {
+      const fmt = new Intl.DateTimeFormat("sv-SE", {
+        timeZone: zone,
+        dateStyle: "short",
+        timeStyle: "medium",
+      });
+      // Compare wall-clock components as UTC to correct for changes in the zone offset.
+      const wall = (d: Date) =>
+        Date.parse(fmt.format(d).replace(" ", "T") + "Z") +
+        d.getUTCMilliseconds();
+      function shift(d: Date, n: number) {
+        const delta = n * (repeat === "daily" ? 1 : 7) * 86400000;
+        const target = wall(d) + delta;
+        let result = new Date(+d + delta);
+        for (let i = 0; i < 3 && wall(result) !== target; i++)
+          result = new Date(+result + target - wall(result));
+        if (wall(result) !== target) throw Error();
+        return result;
+      }
+      for (let i = 1; i < count; i++) {
+        const start = shift(startsAt, i),
+          endTime = shift(endsAt, i);
+        if (start < windows[i - 1]!.endsAt || endTime <= start)
+          return error("Repeated broadcasts overlap. Shorten the duration.");
+        windows.push({ startsAt: start, endsAt: endTime });
+      }
+    } catch {
+      return error(
+        "Check the time zone or choose a time outside daylight saving changes.",
+      );
+    }
+  }
   const lookup = () =>
     db.broadcast.findUnique({
       where: { userId_startsAt: { userId, startsAt } },
       select: fields,
     });
   function replay(row: NonNullable<Awaited<ReturnType<typeof lookup>>>) {
-    return row.endsAt?.getTime() === +endsAt &&
+    return (row.repeatRule ?? null) === repeatRule &&
+      row.endsAt?.getTime() === +endsAt &&
       row.videoId === videoId &&
       row.channelId === channelId
       ? Response.json(row)
@@ -112,17 +162,41 @@ export async function POST(req: Request) {
     const booking = await db.$transaction(async (tx) => {
       // Serialize overlapping reservations for this creator, including concurrent requests.
       await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
-      const conflict = await tx.broadcast.findFirst({
-        where: {
-          userId,
-          status: { in: ["scheduled", "starting", "streaming"] },
-          startsAt: { lt: endsAt },
-          OR: [{ endsAt: null }, { endsAt: { gt: startsAt } }],
-        },
-      });
-      if (conflict) return null;
+      for (const { startsAt, endsAt } of windows) {
+        const conflict = await tx.broadcast.findFirst({
+          where: {
+            userId,
+            status: { in: ["scheduled", "starting", "streaming"] },
+            startsAt: { lt: endsAt },
+            OR: [{ endsAt: null }, { endsAt: { gt: startsAt } }],
+          },
+        });
+        if (conflict) return null;
+      }
+      const seriesId = count > 1 ? crypto.randomUUID() : null;
+      if (seriesId)
+        await tx.broadcast.createMany({
+          data: windows
+            .slice(1)
+            .map((window) => ({
+              userId,
+              videoId,
+              channelId,
+              ...window,
+              repeatRule,
+              seriesId,
+            })),
+        });
       return tx.broadcast.create({
-        data: { userId, videoId, channelId, startsAt, endsAt },
+        data: {
+          userId,
+          videoId,
+          channelId,
+          startsAt,
+          endsAt,
+          seriesId,
+          repeatRule,
+        },
         select: fields,
       });
     });
@@ -148,7 +222,13 @@ export async function DELETE(req: Request) {
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return error("Choose a booking.");
   const result = await db.broadcast.updateMany({
-    where: { id, userId, status: "scheduled" },
+    where: {
+      ...(new URL(req.url).searchParams.has("series")
+        ? { seriesId: id }
+        : { id }),
+      userId,
+      status: "scheduled",
+    },
     data: { status: "cancelled" },
   });
   if (!result.count)

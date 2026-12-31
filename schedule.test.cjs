@@ -36,6 +36,8 @@ function setup() {
       }),
     },
     broadcast: {
+      createMany: ({ data }) =>
+        data.forEach((data) => db.broadcast.create({ data })),
       findFirst: ({ where }) =>
         rows.find(
           (r) =>
@@ -154,4 +156,18 @@ test("reject backwards and overlapping windows", async () => {
     (await book({ startsAt: new Date(time + 1000).toISOString() })).status,
     409,
   );
+});
+test("weekly recurrence preserves New York wall time across DST", async () => {
+  const { book, rows } = setup();
+  const values = {
+    startsAt: "2099-03-02T15:00:00.000Z",
+    endsAt: "2099-03-02T16:00:00.000Z",
+    repeat: "weekly",
+    count: 4,
+    zone: "America/New_York",
+  };
+  assert.equal((await book(values)).status, 201);
+  await book(values);
+  assert.equal(rows.length, 4);
+  assert.equal(rows[2].startsAt.getUTCHours(), 14);
 });

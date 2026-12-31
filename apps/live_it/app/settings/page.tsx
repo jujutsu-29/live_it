@@ -26,6 +26,7 @@ import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { features } from "@/lib/features"
 
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme()
@@ -43,7 +44,11 @@ export default function SettingsPage() {
     <AuthGuard>
       <AppShell
         title="Settings"
-        description="Customize your LiveIt workspace appearance, notifications, and account preferences."
+        description={
+          features.notifications
+            ? "Customize your LiveIt workspace appearance, notifications, and account preferences."
+            : "Customize your LiveIt workspace appearance and account preferences."
+        }
       >
         <Tabs defaultValue="general" className="space-y-6">
           <TabsList className="flex w-full flex-wrap justify-start gap-1 h-auto bg-card border border-border p-1">
@@ -55,18 +60,22 @@ export default function SettingsPage() {
               <User className="h-3.5 w-3.5" />
               Account
             </TabsTrigger>
-            <TabsTrigger value="notifications" className="gap-1.5 text-xs sm:text-sm">
-              <Bell className="h-3.5 w-3.5" />
-              Notifications
-            </TabsTrigger>
+            {features.notifications && (
+              <TabsTrigger value="notifications" className="gap-1.5 text-xs sm:text-sm">
+                <Bell className="h-3.5 w-3.5" />
+                Notifications
+              </TabsTrigger>
+            )}
             <TabsTrigger value="integrations" className="gap-1.5 text-xs sm:text-sm">
               <Youtube className="h-3.5 w-3.5" />
               Integrations
             </TabsTrigger>
-            <TabsTrigger value="billing" className="gap-1.5 text-xs sm:text-sm">
-              <CreditCard className="h-3.5 w-3.5" />
-              Billing
-            </TabsTrigger>
+            {features.paidPlans && (
+              <TabsTrigger value="billing" className="gap-1.5 text-xs sm:text-sm">
+                <CreditCard className="h-3.5 w-3.5" />
+                Billing
+              </TabsTrigger>
+            )}
           </TabsList>
 
           <TabsContent value="general" className="space-y-6">
@@ -112,17 +121,21 @@ export default function SettingsPage() {
                   </div>
                 </div>
 
-                <Separator />
+                {features.reducedMotion && (
+                  <>
+                    <Separator />
 
-                <div className="flex items-center justify-between gap-4">
-                  <div className="space-y-0.5">
-                    <Label className="text-sm">Reduced Motion</Label>
-                    <p className="text-xs text-muted-foreground">
-                      Minimize transitions and broadcast status pulse animations.
-                    </p>
-                  </div>
-                  <Switch />
-                </div>
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="space-y-0.5">
+                        <Label className="text-sm">Reduced Motion</Label>
+                        <p className="text-xs text-muted-foreground">
+                          Minimize transitions and broadcast status pulse animations.
+                        </p>
+                      </div>
+                      <Switch />
+                    </div>
+                  </>
+                )}
               </CardContent>
             </Card>
 
@@ -192,51 +205,53 @@ export default function SettingsPage() {
             </Card>
           </TabsContent>
 
-          <TabsContent value="notifications" className="space-y-6">
-            <Card className="border-border bg-card">
-              <CardHeader>
-                <CardTitle className="text-base">Notification Preferences</CardTitle>
-                <CardDescription>Choose how you want to be alerted about stream status.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-5">
-                {[
-                  {
-                    key: "email" as const,
-                    title: "Email Notifications",
-                    description: "Receive broadcast summaries and disconnect alerts via email.",
-                  },
-                  {
-                    key: "push" as const,
-                    title: "Browser Push Notifications",
-                    description: "Instant alerts when a cloud stream starts, stops, or fails.",
-                  },
-                  {
-                    key: "sms" as const,
-                    title: "SMS Alerts",
-                    description: "Urgent downtime notifications for 24/7 channels.",
-                  },
-                  {
-                    key: "marketing" as const,
-                    title: "Product Updates",
-                    description: "Release notes for new LiveIt features and studio upgrades.",
-                  },
-                ].map((item) => (
-                  <div key={item.key} className="flex items-center justify-between gap-4">
-                    <div className="space-y-0.5">
-                      <Label className="text-sm">{item.title}</Label>
-                      <p className="text-xs text-muted-foreground">{item.description}</p>
+          {features.notifications && (
+            <TabsContent value="notifications" className="space-y-6">
+              <Card className="border-border bg-card">
+                <CardHeader>
+                  <CardTitle className="text-base">Notification Preferences</CardTitle>
+                  <CardDescription>Choose how you want to be alerted about stream status.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-5">
+                  {[
+                    {
+                      key: "email" as const,
+                      title: "Email Notifications",
+                      description: "Receive broadcast summaries and disconnect alerts via email.",
+                    },
+                    {
+                      key: "push" as const,
+                      title: "Browser Push Notifications",
+                      description: "Instant alerts when a cloud stream starts, stops, or fails.",
+                    },
+                    {
+                      key: "sms" as const,
+                      title: "SMS Alerts",
+                      description: "Urgent downtime notifications for 24/7 channels.",
+                    },
+                    {
+                      key: "marketing" as const,
+                      title: "Product Updates",
+                      description: "Release notes for new LiveIt features and studio upgrades.",
+                    },
+                  ].map((item) => (
+                    <div key={item.key} className="flex items-center justify-between gap-4">
+                      <div className="space-y-0.5">
+                        <Label className="text-sm">{item.title}</Label>
+                        <p className="text-xs text-muted-foreground">{item.description}</p>
+                      </div>
+                      <Switch
+                        checked={notifications[item.key]}
+                        onCheckedChange={(checked) =>
+                          setNotifications((prev) => ({ ...prev, [item.key]: checked }))
+                        }
+                      />
                     </div>
-                    <Switch
-                      checked={notifications[item.key]}
-                      onCheckedChange={(checked) =>
-                        setNotifications((prev) => ({ ...prev, [item.key]: checked }))
-                      }
-                    />
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          </TabsContent>
+                  ))}
+                </CardContent>
+              </Card>
+            </TabsContent>
+          )}
 
           <TabsContent value="integrations" className="space-y-6">
             <Card className="border-border bg-card">
@@ -263,30 +278,32 @@ export default function SettingsPage() {
             </Card>
           </TabsContent>
 
-          <TabsContent value="billing" className="space-y-6">
-            <Card className="border-border bg-card">
-              <CardHeader>
-                <CardTitle className="text-base">Plan & Billing</CardTitle>
-                <CardDescription>Current workspace subscription status.</CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-foreground">Free Beta</span>
-                    <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary text-[10px] font-mono uppercase">
-                      Beta
-                    </Badge>
+          {features.paidPlans && (
+            <TabsContent value="billing" className="space-y-6">
+              <Card className="border-border bg-card">
+                <CardHeader>
+                  <CardTitle className="text-base">Plan & Billing</CardTitle>
+                  <CardDescription>Current workspace subscription status.</CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium text-foreground">Free Beta</span>
+                      <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary text-[10px] font-mono uppercase">
+                        Beta
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Paid cloud tiers and Stripe billing are coming soon.
+                    </p>
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    Paid cloud tiers and Stripe billing are coming soon.
-                  </p>
-                </div>
-                <Button asChild size="sm" variant="outline" className="bg-transparent shrink-0">
-                  <Link href="/pricing">View Plans</Link>
-                </Button>
-              </CardContent>
-            </Card>
-          </TabsContent>
+                  <Button asChild size="sm" variant="outline" className="bg-transparent shrink-0">
+                    <Link href="/pricing">View Plans</Link>
+                  </Button>
+                </CardContent>
+              </Card>
+            </TabsContent>
+          )}
         </Tabs>
       </AppShell>
     </AuthGuard>

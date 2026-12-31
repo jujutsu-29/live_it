@@ -10,6 +10,7 @@ import { probeRouter } from "./probe.js";
 import { playlistRouter } from "./playlist.js";
 import { ingestRouter } from "./ingest.js";
 import { multistreamRouter } from "./multistream.js";
+import { recorderRouter } from "./recorder.js";
 const app = express();
 const s3 = new S3Client({region:process.env.AWS_REGION});
 const configured = () => Boolean(process.env.DATABASE_URL && process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY && process.env.AWS_REGION && process.env.AWS_S3_BUCKET && process.env.WORKER_TOKEN);
@@ -76,6 +77,7 @@ app.use(probeRouter);
 app.use(playlistRouter);
 app.use(ingestRouter);
 app.use(multistreamRouter);
+app.use(recorderRouter);
 app.listen(Number(process.env.PORT||4000),"127.0.0.1",()=>console.log("LiveIt worker started"));
 
 if (configured() && process.env.STREAM_KEY_ENCRYPTION_KEY) {

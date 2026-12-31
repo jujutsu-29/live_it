@@ -63,8 +63,6 @@ jobs:
                 --base staging \
                 --head master \
                 --title "chore(sync): resolve conflicts back-merging master into staging" \
-                --body "Automated back-merge of \`master\` into \`staging\` encountered merge conflicts and was aborted to avoid losing changes.
-
-Please resolve the conflicts locally and merge this PR so \`staging\` stays in sync with \`master\`."
+                --body "Automated back-merge of \`master\` into \`staging\` encountered merge conflicts and was aborted to avoid losing changes. Please resolve the conflicts locally and merge this PR so \`staging\` stays in sync with \`master\`."
             fi
           fi

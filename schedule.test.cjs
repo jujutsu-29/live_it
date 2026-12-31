@@ -20,6 +20,8 @@ function setup() {
   const rows = [],
     jobs = [];
   const db = {
+    $transaction: (fn) => fn(db),
+    $queryRaw: () => {},
     user: {
       findUnique: () => ({
         streamKey: "encrypted",
@@ -34,6 +36,13 @@ function setup() {
       }),
     },
     broadcast: {
+      findFirst: ({ where }) =>
+        rows.find(
+          (r) =>
+            r.status === "scheduled" &&
+            r.startsAt < where.startsAt.lt &&
+            r.endsAt > where.OR[1].endsAt.gt,
+        ),
       findUnique: ({ where: { userId_startsAt: key } }) =>
         rows.find(
           (r) => r.userId === key.userId && +r.startsAt === +key.startsAt,
@@ -78,6 +87,7 @@ function setup() {
         videoId: "video",
         channelId: "channel",
         startsAt: new Date(time).toISOString(),
+        endsAt: new Date(time + 60000).toISOString(),
         ...values,
       }),
     });
@@ -90,7 +100,12 @@ test("concurrent retries share a booking and competing workers dispatch once", a
   assert.equal((await a.json()).id, (await b.json()).id);
   assert.equal(rows.length, 1);
   assert.equal(
-    (await book({ startsAt: new Date(time + 60000).toISOString() })).status,
+    (
+      await book({
+        startsAt: new Date(time + 60000).toISOString(),
+        endsAt: new Date(time + 120000).toISOString(),
+      })
+    ).status,
     201,
   );
   await dispatchDue(new Date(time - 1));
@@ -127,4 +142,16 @@ test("missed broadcasts fail instead of starting unexpectedly", async () => {
   await dispatchDue(new Date(time + 61000));
   assert.equal(rows[0].status, "failed");
   assert.equal(jobs.length, 0);
+});
+test("reject backwards and overlapping windows", async () => {
+  const { book, time } = setup();
+  assert.equal(
+    (await book({ endsAt: new Date(time).toISOString() })).status,
+    400,
+  );
+  await book();
+  assert.equal(
+    (await book({ startsAt: new Date(time + 1000).toISOString() })).status,
+    409,
+  );
 });

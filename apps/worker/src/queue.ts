@@ -8,6 +8,7 @@ interface StreamJob {
   s3Key: string;
   streamKey: string;
   broadcastId?: string;
+  endsAt?: Date | null;
 }
 interface RunningJob {
   job: StreamJob;
@@ -40,6 +41,20 @@ async function run(entry: RunningJob) {
     clearTimeout(timeout);
     timeout = undefined;
     if (abort.signal.aborted) return;
+    if (job.endsAt) {
+      const stopAt = +job.endsAt;
+      if (stopAt <= Date.now()) throw Error("End time passed");
+      function arm() {
+        const remaining = stopAt - Date.now();
+        if (remaining > 0)
+          timeout = setTimeout(arm, Math.min(remaining, 2147483647));
+        else {
+          abort.abort();
+          entry.child?.kill("SIGKILL");
+        }
+      }
+      arm();
+    }
     const child = startStreaming(job.streamKey, file);
     entry.child = child;
     const exited = new Promise<void>((resolve, reject) => {
@@ -87,6 +102,13 @@ async function run(entry: RunningJob) {
         .catch(() => {});
   } finally {
     if (timeout) clearTimeout(timeout);
+    if (job.endsAt && abort.signal.aborted && entry.child)
+      await db.video
+        .updateMany({
+          where: { id: job.id, userId: job.userId },
+          data: { status: "stopped", live_stoppedAt: new Date() },
+        })
+        .catch(() => {});
     if (file) await rm(file, { force: true }).catch(() => {});
     if (job.broadcastId)
       await db.broadcast

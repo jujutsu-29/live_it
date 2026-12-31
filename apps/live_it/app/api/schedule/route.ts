@@ -9,6 +9,7 @@ const fields = {
   videoId: true,
   channelId: true,
   startsAt: true,
+  endsAt: true,
   status: true,
 } as const;
 
@@ -68,6 +69,7 @@ export async function POST(req: Request) {
     videoId,
     channelId,
     startsAt: iso,
+    endsAt: end,
   } = (await req.json().catch(() => null)) ?? {};
   if (typeof videoId !== "string" || typeof channelId !== "string")
     return error("Choose a video and YouTube channel.");
@@ -78,13 +80,22 @@ export async function POST(req: Request) {
     startsAt.toISOString() !== iso
   )
     return error("Choose a valid time in your time zone.");
+  const endsAt = new Date(typeof end === "string" ? end : NaN);
+  if (
+    !Number.isFinite(+endsAt) ||
+    endsAt.toISOString() !== end ||
+    endsAt <= startsAt
+  )
+    return error("Choose an end time after the start.");
   const lookup = () =>
     db.broadcast.findUnique({
       where: { userId_startsAt: { userId, startsAt } },
       select: fields,
     });
   function replay(row: NonNullable<Awaited<ReturnType<typeof lookup>>>) {
-    return row.videoId === videoId && row.channelId === channelId
+    return row.endsAt?.getTime() === +endsAt &&
+      row.videoId === videoId &&
+      row.channelId === channelId
       ? Response.json(row)
       : error("That time is already booked. Choose another time.", 409);
   }
@@ -97,16 +108,31 @@ export async function POST(req: Request) {
     return error("Reconnect your YouTube channel in Profile.");
   if (!videos.some((v) => v.id === videoId))
     return error("Choose an uploaded video from your library.");
-  if (videos.some((v) => v.status === "streaming"))
-    return error("Stop your current stream first.", 409);
   try {
-    return Response.json(
-      await db.broadcast.create({
-        data: { userId, videoId, channelId, startsAt },
+    const booking = await db.$transaction(async (tx) => {
+      // Serialize overlapping reservations for this creator, including concurrent requests.
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+      const conflict = await tx.broadcast.findFirst({
+        where: {
+          userId,
+          status: { in: ["scheduled", "starting", "streaming"] },
+          startsAt: { lt: endsAt },
+          OR: [{ endsAt: null }, { endsAt: { gt: startsAt } }],
+        },
+      });
+      if (conflict) return null;
+      return tx.broadcast.create({
+        data: { userId, videoId, channelId, startsAt, endsAt },
         select: fields,
-      }),
-      { status: 201 },
-    );
+      });
+    });
+    if (!booking) {
+      const winner = await lookup();
+      return winner
+        ? replay(winner)
+        : error("This overlaps another broadcast.", 409);
+    }
+    return Response.json(booking, { status: 201 });
   } catch (e) {
     if ((e as { code?: string }).code !== "P2002") throw e;
     const winner = await lookup();

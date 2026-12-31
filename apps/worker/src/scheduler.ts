@@ -45,6 +45,7 @@ export async function dispatchDue(now = new Date()) {
           s3Key: video.s3Key,
           streamKey,
           broadcastId: id,
+          endsAt: booking.endsAt,
         })
       )
         throw Error("Cannot start");

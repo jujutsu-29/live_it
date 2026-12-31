@@ -77,6 +77,7 @@ model Broadcast {
   userId String
   videoId String
   channelId String
+  endsAt DateTime? @db.Timestamptz(3)
   startsAt DateTime @db.Timestamptz(3)
   status String @default("scheduled")
 

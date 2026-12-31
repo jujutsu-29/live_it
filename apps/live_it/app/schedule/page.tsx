@@ -10,6 +10,7 @@ import { Card } from "@/components/ui/card";
 type Booking = {
   id: string;
   startsAt: string;
+  endsAt: string | null;
   status: string;
   videoId: string;
   channelId: string;
@@ -36,6 +37,7 @@ function Schedule() {
   const [data, setData] = useState<Options>();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [end, setEnd] = useState("");
   const [time, setTime] = useState("");
 
   useEffect(() => {
@@ -108,7 +110,10 @@ function Schedule() {
               : latest.channelId}
             )
           </p>
-          <p>{format(new Date(latest.startsAt))}</p>
+          <p>
+            {format(new Date(latest.startsAt))}
+            {latest.endsAt && " to " + format(new Date(latest.endsAt))}
+          </p>
           <p className="text-xs text-muted-foreground">Booking {latest.id}</p>
           {latest.status === "scheduled" && (
             <Button
@@ -154,6 +159,7 @@ function Schedule() {
                   videoId: new FormData(event.currentTarget).get("video"),
                   channelId: data.channel?.id,
                   startsAt: date.toISOString(),
+                  endsAt: new Date(end).toISOString(),
                 });
               }}
             >
@@ -198,13 +204,22 @@ function Schedule() {
                   onChange={(e) => setTime(e.target.value)}
                 />
               </label>
+              <label className="block">
+                End time
+                <Input
+                  required
+                  type="datetime-local"
+                  value={end}
+                  onChange={(e) => setEnd(e.target.value)}
+                />
+              </label>
               {valid && (
                 <p>
                   {format(date)} / {date.toUTCString()}
                 </p>
               )}
               <p className="text-sm text-muted-foreground">
-                Your video will loop until you stop it in the{" "}
+                Playback stops at the end time. Stop earlier in the{" "}
                 <Link href="/video-library" className="underline">
                   video library
                 </Link>

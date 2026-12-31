@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - master
+      - staging
+  push:
+    branches:
+      - master
+      - staging
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build (${{ matrix.app_env }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app_env: [production, staging]
+    env:
+      NEXT_PUBLIC_APP_ENV: ${{ matrix.app_env }}
+      NEXT_PUBLIC_API_URL: https://api.example.com
+      AUTH_SECRET: ci-placeholder-auth-secret-not-for-production
+      AWS_REGION: us-east-1
+      AWS_S3_BUCKET: ci-placeholder-bucket
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/liveit?schema=public
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/liveit?schema=public
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.18.3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build @liveit/db
+        run: pnpm --filter @liveit/db build
+
+      # TODO: Add a `pnpm --filter live_it-project exec tsc --noEmit` (or `pnpm check-types`)
+      # gate once pre-existing TypeScript errors are resolved.
+
+      - name: Build live_it-project (${{ matrix.app_env }})
+        run: pnpm --filter live_it-project build

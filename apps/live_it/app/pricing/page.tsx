@@ -7,17 +7,33 @@ import { AppShell } from "@/components/app-shell"
 import { Navigation } from "@/components/navigation"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { features } from "@/lib/features"
 import { cn } from "@/lib/utils"
 
-const tiers = [
+interface PricingTier {
+  name: string
+  price: string
+  period: string
+  description: string
+  cta: string
+  href: string
+  featured: boolean
+  isPaid: boolean
+  badge?: string
+  features: string[]
+}
+
+const allTiers: PricingTier[] = [
   {
     name: "Free Beta",
     price: "$0",
     period: "/mo",
-    description: "Test 24/7 cloud YouTube streaming with your own videos.",
+    description: "Stream pre-recorded videos 24/7 to YouTube directly from the cloud.",
     cta: "Start Free",
     href: "/signup",
-    featured: false,
+    featured: !features.paidPlans,
+    isPaid: false,
+    badge: !features.paidPlans ? "Open Beta" : undefined,
     features: [
       "1 active 24/7 YouTube channel",
       "Cloud video library uploads",
@@ -33,6 +49,7 @@ const tiers = [
     cta: "Get Creator",
     href: "/signup",
     featured: true,
+    isPaid: true,
     badge: "Most Popular",
     features: [
       "Full HD 1080p 24/7 live streaming",
@@ -50,6 +67,7 @@ const tiers = [
     cta: "Contact Sales",
     href: "/signup",
     featured: false,
+    isPaid: true,
     features: [
       "Multiple 24/7 channels at once",
       "Multi-platform streaming",
@@ -60,6 +78,8 @@ const tiers = [
   },
 ]
 
+const visibleTiers = allTiers.filter((tier) => !tier.isPaid || features.paidPlans)
+
 const faqs = [
   {
     title: "Does my computer need to stay on?",
@@ -67,9 +87,9 @@ const faqs = [
       "No. LiveIt broadcasts directly from the cloud, so your YouTube stream stays live 24/7 even when your computer is asleep or turned off.",
   },
   {
-    title: "Are billing tiers enforced yet?",
+    title: "Is LiveIt free to use right now?",
     description:
-      "LiveIt is currently in open beta while we finalize paid plans and limits. You can upload your videos and start streaming to YouTube for free today.",
+      "Yes. LiveIt is currently in open beta — you can upload your videos and start streaming 24/7 to YouTube for free today.",
   },
   {
     title: "How is my YouTube stream key protected?",
@@ -79,23 +99,34 @@ const faqs = [
 ]
 
 function PricingContent() {
+  const singleTier = visibleTiers.length === 1
+
   return (
     <div className="space-y-12">
       <div className="mx-auto max-w-2xl text-center">
         <div className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 font-mono text-[11px] text-muted-foreground">
           <Sparkles className="h-3 w-3 text-primary" />
-          Simple Cloud Pricing
+          {singleTier ? "Open Beta Access" : "Simple Cloud Pricing"}
         </div>
         <h2 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl text-balance">
-          Plans that scale with your broadcast hours
+          {singleTier
+            ? "Free cloud streaming during open beta"
+            : "Plans that scale with your broadcast hours"}
         </h2>
         <p className="mt-3 text-sm text-muted-foreground sm:text-base">
-          Predictable pricing for always-on cloud streaming — no expensive hardware, no home internet limits, and no surprises.
+          {singleTier
+            ? "Upload your videos, connect your YouTube stream key, and broadcast 24/7 from the cloud — no computer required."
+            : "Predictable pricing for always-on cloud streaming — no expensive hardware, no home internet limits, and no surprises."}
         </p>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-3">
-        {tiers.map((tier) => (
+      <div
+        className={cn(
+          "grid gap-6",
+          singleTier ? "mx-auto max-w-md grid-cols-1" : "md:grid-cols-3",
+        )}
+      >
+        {visibleTiers.map((tier) => (
           <div
             key={tier.name}
             className={cn(
@@ -161,7 +192,11 @@ export default function PricingPage() {
     return (
       <AppShell
         title="Plans & Pricing"
-        description="Compare cloud streaming plans and upcoming Pro features."
+        description={
+          features.paidPlans
+            ? "Compare cloud streaming plans and upcoming Pro features."
+            : "Your current Free Beta cloud streaming plan."
+        }
       >
         <PricingContent />
       </AppShell>

@@ -72,6 +72,40 @@ enum JobStatus {
   failed
 }
 
+model EventSettings {
+  id String @id @default(cuid())
+  title String
+  description String
+  privacy String
+  thumbnail String?
+  broadcasts Broadcast[]
+}
+
+model Broadcast {
+  settingsId String?
+  settings EventSettings? @relation(fields:[settingsId],references:[id])
+  youtubeId String?
+  eventKey String?
+  eventState String?
+  prepareAt DateTime? @db.Timestamptz(3)
+  @@index([status, prepareAt])
+  @@index([eventState, startsAt])
+  id String @id @default(cuid())
+  userId String
+  videoId String
+  channelId String
+  tracks String[] @default([])
+  seriesId String?
+  repeatRule String?
+  endsAt DateTime? @db.Timestamptz(3)
+  startsAt DateTime @db.Timestamptz(3)
+  status String @default("scheduled")
+
+
+  @@unique([userId, startsAt])
+  @@index([status, startsAt])
+}
+
 model VideoJob {
   id        Int      @id @default(autoincrement())
   videoId   String

@@ -6,10 +6,12 @@ import { usePathname } from "next/navigation"
 import { signOut, useSession } from "next-auth/react"
 import {
   CalendarClock,
+  Cast,
   KeyRound,
   LayoutDashboard,
   Library,
   Link2,
+  ListVideo,
   LogOut,
   Menu,
   PanelLeft,
@@ -52,6 +54,8 @@ interface NavItem {
 const allWorkspaceNav: NavItem[] = [
   { name: "Video Library", href: "/video-library", icon: Library },
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { name: "24/7 Playlists", href: "/playlists", icon: ListVideo, feature: "playlists" },
+  { name: "OBS Live Relay", href: "/obs-relay", icon: Cast, feature: "obsRelay" },
   { name: "Schedule", href: "/schedule", icon: CalendarClock, feature: "schedule" },
   { name: "Studio", href: "/studio", icon: Radio, feature: "studio" },
   { name: "YouTube Links", href: "/youtube-links", icon: Link2, feature: "youtubeLinks" },

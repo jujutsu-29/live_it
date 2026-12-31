@@ -25,6 +25,7 @@ model User {
   accounts      Account[]
   sessions      Session[]
   videos        Video[]
+  playlists     Playlist[]
   streamKey     String?      @unique
   youtubeUserName String?   
 }
@@ -142,6 +143,7 @@ model Video {
   duration    Int?        
   size        String?       
   jobs         VideoJob[]
+  playlistItems PlaylistItem[]
 
   live_startedAt DateTime?
   live_stoppedAt DateTime?
@@ -151,3 +153,42 @@ model Video {
   @@map("videos")
 }
 
+
+enum PlaylistLoopMode {
+  loop
+  once
+}
+
+enum PlaylistStatus {
+  idle
+  live
+  failed
+}
+
+model Playlist {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  loopMode  PlaylistLoopMode @default(loop)
+  status    PlaylistStatus   @default(idle)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  items     PlaylistItem[]
+
+  @@index([userId])
+  @@map("playlists")
+}
+
+model PlaylistItem {
+  id         String   @id @default(cuid())
+  playlistId String
+  playlist   Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  videoId    String
+  video      Video    @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  position   Int
+
+  @@unique([playlistId, position])
+  @@index([videoId])
+  @@map("playlist_items")
+}

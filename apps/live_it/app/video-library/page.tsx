@@ -5,8 +5,8 @@ export const dynamic = "force-dynamic"
 
 // This Server Component reads server-only environment variables
 export default async function VideoLibraryPageWrapper() {
-  const bucketName = process.env.AWS_S3_BUCKET
-  const region = process.env.AWS_REGION
+  const bucketName = process.env.LIVEIT_S3_BUCKET || process.env.AWS_S3_BUCKET
+  const region = process.env.LIVEIT_S3_REGION || process.env.AWS_REGION
 
   if (!bucketName || !region) {
     return (

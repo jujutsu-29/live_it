@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
       connected: true,
       streamKey: `sk_live_${Date.now()}_${Math.random().toString(36).substring(7)}`,
       channelId: "UC" + Math.random().toString(36).substring(2, 15),
-      channelName: "StreamLive User Channel",
+      channelName: "PermaRelay User Channel",
       message: "YouTube account connected successfully",
     })
   }
@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
         connected: true,
         streamKey: `sk_live_${Date.now()}_${Math.random().toString(36).substring(7)}`,
         channelId: "UC" + Math.random().toString(36).substring(2, 15),
-        channelName: "StreamLive User Channel",
+        channelName: "PermaRelay User Channel",
         accessToken: "ya29." + Math.random().toString(36).substring(2, 50),
         refreshToken: "1//" + Math.random().toString(36).substring(2, 50),
         expiresIn: 3600,

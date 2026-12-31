@@ -84,12 +84,12 @@ const faqs = [
   {
     title: "Does my computer need to stay on?",
     description:
-      "No. LiveIt broadcasts directly from the cloud, so your YouTube stream stays live 24/7 even when your computer is asleep or turned off.",
+      "No. PermaRelay broadcasts directly from the cloud, so your YouTube stream stays live 24/7 even when your computer is asleep or turned off.",
   },
   {
-    title: "Is LiveIt free to use right now?",
+    title: "Is PermaRelay free to use right now?",
     description:
-      "Yes. LiveIt is currently in open beta — you can upload your videos and start streaming 24/7 to YouTube for free today.",
+      "Yes. PermaRelay is currently in open beta — you can upload your videos and start streaming 24/7 to YouTube for free today.",
   },
   {
     title: "How is my YouTube stream key protected?",

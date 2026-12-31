@@ -286,7 +286,10 @@ export async function fetchOrCreateReusableStreamKey(
 
   const preferred =
     rtmpStreams.find(
-      (s) => s.contentDetails?.isReusable !== false && s.snippet?.title === "LiveIt Default Stream",
+      (s) =>
+        s.contentDetails?.isReusable !== false &&
+        (s.snippet?.title === "PermaRelay Default Stream" ||
+          s.snippet?.title === "LiveIt Default Stream"),
     ) ??
     rtmpStreams.find((s) => s.contentDetails?.isReusable !== false) ??
     rtmpStreams[0]
@@ -307,8 +310,8 @@ export async function fetchOrCreateReusableStreamKey(
       },
       body: JSON.stringify({
         snippet: {
-          title: "LiveIt Default Stream",
-          description: "Reusable RTMP stream key managed by LiveIt",
+          title: "PermaRelay Default Stream",
+          description: "Reusable RTMP stream key managed by PermaRelay",
         },
         cdn: {
           frameRate: "variable",

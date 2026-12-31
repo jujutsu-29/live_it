@@ -1,93 +1,45 @@
-import https from "https"
-import axios from "axios"
+import "server-only";
+import { request } from "node:https";
+import { X509Certificate } from "node:crypto";
 
-export interface WorkerResponse<T = Record<string, unknown>> {
-  ok: boolean
-  status: number
-  data: T
-  error?: string
+/** The worker's certificate is explicitly trusted. The client never sends credentials over HTTP. */
+export async function workerRequest(path: string, body: Record<string, unknown>): Promise<{status: number; data: any}> {
+  const base = process.env.WORKER_URL;
+  const token = process.env.WORKER_TOKEN;
+  const encoded = process.env.WORKER_TLS_CERT_BASE64;
+  if (!base || !token || !encoded) throw new Error("Worker is not configured");
+  const target = new URL(path, base);
+  if (target.protocol !== "https:" || target.origin !== new URL(base).origin)
+    throw new Error("Invalid worker URL");
+  const cert = Buffer.from(encoded, "base64").toString("utf8");
+  new X509Certificate(cert);
+  const payload = JSON.stringify(body);
+  return new Promise((resolve, reject) => {
+    const req = request(target, {
+      method: "POST", ca: cert, rejectUnauthorized: true,
+      headers: {authorization: `Bearer ${token}`, "content-type": "application/json", "content-length": Buffer.byteLength(payload)},
+    }, (res) => {
+      let response = "";
+      res.setEncoding("utf8");
+      res.on("data", chunk => {
+        response += chunk;
+        if (response.length > 65536) req.destroy(new Error("Worker response too large"));
+      });
+      res.on("end", () => {
+        try { resolve({status: res.statusCode || 502, data: JSON.parse(response)}); }
+        catch { resolve({status: res.statusCode || 502, data: {error: "Worker request failed"}}); }
+      });
+      res.on("error", reject);
+    });
+    req.setTimeout(10000, () => req.destroy(new Error("Worker timeout")));
+    req.on("error", reject);
+    req.end(payload);
+  });
 }
 
-function getWorkerBaseUrl(): string {
-  const raw = process.env.WORKER_URL || process.env.NEXT_PUBLIC_API_URL
-  if (!raw) {
-    throw new Error("Worker URL is not configured (set WORKER_URL)")
-  }
-  return raw.replace(/\/+$/, "")
-}
-
-function getWorkerHttpsAgent(url: string): https.Agent | undefined {
-  const certBase64 = process.env.WORKER_TLS_CERT_BASE64
-  if (!certBase64 || !url.startsWith("https://")) {
-    return undefined
-  }
-
-  const ca = Buffer.from(certBase64, "base64")
-  return new https.Agent({ ca })
-}
-
-export async function callWorker<T = Record<string, unknown>>(
-  path: string,
-  payload: Record<string, unknown>,
-  options?: { method?: "POST" | "GET" | "DELETE"; timeoutMs?: number },
-): Promise<WorkerResponse<T>> {
-  const baseUrl = getWorkerBaseUrl()
-  const normalizedPath = path.startsWith("/") ? path : `/${path}`
-  const url = `${baseUrl}${normalizedPath}`
-
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  }
-
-  const token = process.env.WORKER_TOKEN
-  if (token) {
-    headers.Authorization = `Bearer ${token}`
-  }
-
-  const httpsAgent = getWorkerHttpsAgent(url)
-
-  try {
-    const response = await axios.request<T>({
-      url,
-      method: options?.method ?? "POST",
-      headers,
-      data: payload,
-      timeout: options?.timeoutMs ?? 15000,
-      httpsAgent,
-      validateStatus: () => true,
-    })
-
-    const ok = response.status >= 200 && response.status < 300
-    let errorMessage: string | undefined
-
-    if (!ok) {
-      if (typeof response.data === "string" && response.data.trim()) {
-        errorMessage = response.data.trim()
-      } else if (
-        response.data &&
-        typeof response.data === "object" &&
-        "error" in response.data &&
-        typeof (response.data as { error?: unknown }).error === "string"
-      ) {
-        errorMessage = (response.data as { error: string }).error
-      } else {
-        errorMessage = `Worker request failed with status ${response.status}`
-      }
-    }
-
-    return {
-      ok,
-      status: response.status,
-      data: response.data,
-      error: errorMessage,
-    }
-  } catch (error) {
-    console.error(`Worker request failed (${normalizedPath}):`, error)
-    return {
-      ok: false,
-      status: 502,
-      data: {} as T,
-      error: "Unable to reach broadcast worker. Please try again shortly.",
-    }
-  }
+export async function callWorker(path:string, payload:Record<string,unknown>){
+  try{
+    const {status,data}=await workerRequest(path,payload)
+    return {status,data,ok:status>=200&&status<300,error:data?.error as string|undefined}
+  }catch{return {status:502,ok:false,data:null,error:"Unable to reach broadcast worker"}}
 }

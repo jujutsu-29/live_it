@@ -140,8 +140,8 @@ export function startStreaming(
         "copy",
         "-f",
         "flv",
-        `rtmp://a.rtmp.youtube.com/live2/${streamKey}`,
-      ]),
+        `rtmps://a.rtmps.youtube.com:443/live2/${streamKey}`,
+      ], { stdio: "ignore" }),
     onFailed: async (reason) => {
       activeStreams.delete(id);
       console.error(`❌ Stream ${id} failed: ${reason}`);

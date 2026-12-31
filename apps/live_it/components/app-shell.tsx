@@ -164,7 +164,7 @@ export function AppShell({
       .map((part) => part[0])
       .join("")
       .slice(0, 2)
-      .toUpperCase() || "LI"
+      .toUpperCase() || "PR"
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">

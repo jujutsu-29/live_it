@@ -185,7 +185,7 @@ export default function YouTubeLinksPage() {
           <Card className="border-border bg-card">
             <CardHeader>
               <CardTitle className="text-base">Saved Links ({links.length})</CardTitle>
-              <CardDescription>All YouTube URLs linked to your LiveIt library.</CardDescription>
+              <CardDescription>All YouTube URLs linked to your PermaRelay library.</CardDescription>
             </CardHeader>
             <CardContent>
               {links.length === 0 ? (

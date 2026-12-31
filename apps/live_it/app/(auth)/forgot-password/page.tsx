@@ -57,7 +57,7 @@ export default function ForgotPasswordPage() {
           <p className="mt-1.5 text-sm text-muted-foreground">
             {isSubmitted
               ? `We sent recovery instructions to ${email}.`
-              : "LiveIt uses Google sign-in. Need help? Enter your email below."}
+              : "PermaRelay uses Google sign-in. Need help? Enter your email below."}
           </p>
         </div>
 

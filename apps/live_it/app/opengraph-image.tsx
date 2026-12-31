@@ -64,8 +64,8 @@ export default function OpenGraphImage() {
                 letterSpacing: "-0.02em",
               }}
             >
-              <span>Live</span>
-              <span style={{ color: "#f43f5e" }}>It</span>
+              <span>Perma</span>
+              <span style={{ color: "#f43f5e" }}>Relay</span>
             </div>
           </div>
 

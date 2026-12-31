@@ -1,6 +1,6 @@
 # Release & Branching Workflow
 
-This guide documents how changes move from development to production in `jujutsu-29/live_it`.
+This guide documents how changes move from development to production for **PermaRelay** (`https://permarelay.co.in`) in `jujutsu-29/live_it`.
 
 ## Branches
 
@@ -33,13 +33,15 @@ Use only for urgent production issues that cannot wait for the next `staging` re
    git checkout -b hotfix/critical-issue
    ```
 2. Open a PR targeting **`master`**, pass CI, review, and merge.
-3. **Back-merge `master` into `staging`** immediately so `staging` stays in sync:
-   ```bash
-   git checkout staging && git pull
-   git merge origin/master
-   git push origin staging
-   ```
-   *(Or open a PR from `master` -> `staging` if branch protection blocks direct pushes.)*
+3. **Back-merge `master` into `staging`** so `staging` stays in sync:
+   - **Automatic:** [`.github/workflows/sync-staging.yml`](../.github/workflows/sync-staging.yml) automatically back-merges `master` into `staging` on every push to `master` (and can also be triggered manually via `workflow_dispatch`). If a merge conflict occurs, the workflow aborts cleanly and opens a `master` -> `staging` sync PR for manual conflict resolution.
+   - **Manual fallback** (if needed):
+     ```bash
+     git checkout staging && git pull
+     git merge origin/master
+     git push origin staging
+     ```
+     *(Or open a PR from `master` -> `staging` if branch protection blocks direct pushes.)*
 
 ## Feature Flags & Unshipped Features
 
@@ -62,7 +64,13 @@ Unshipped features stay hidden in production via [`apps/live_it/lib/features.ts`
    - Value: `staging`
    - Scope: **Preview** -> select git branch **`staging`** only.
    - Leave `NEXT_PUBLIC_APP_ENV` unset (or set to `production`) for the **Production** environment.
-3. **Custom Staging Domain (optional)**: In **Settings -> Domains**, add a domain such as `staging.yourdomain.com` and assign it to the `staging` git branch.
+3. **Canonical Domain & `NEXT_PUBLIC_SITE_URL`**:
+   - Set `NEXT_PUBLIC_SITE_URL="https://permarelay.co.in"` for both Production and Staging environments (or assign a custom staging domain such as `staging.permarelay.co.in` to the `staging` git branch if desired).
+   - Ensure Google Cloud Console OAuth **Authorized Redirect URIs** include:
+     - `https://permarelay.co.in/api/auth/callback/google`
+     - `https://permarelay.co.in/api/oauth/youtube/callback`
+     - `http://localhost:3000/api/auth/callback/google`
+     - `http://localhost:3000/api/oauth/youtube/callback`
 
 ## Recommended Branch Protection
 

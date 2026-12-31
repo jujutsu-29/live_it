@@ -2,11 +2,11 @@ import type { Metadata } from "next"
 import { isStaging } from "@/lib/features"
 
 export const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL || "https://live-it-live-it.vercel.app"
+  process.env.NEXT_PUBLIC_SITE_URL || "https://permarelay.co.in"
 ).replace(/\/$/, "")
 
-export const SITE_NAME = "LiveIt"
-export const SITE_TITLE = "LiveIt — 24/7 Cloud Live Streaming for YouTube"
+export const SITE_NAME = "PermaRelay"
+export const SITE_TITLE = "PermaRelay — 24/7 Cloud Live Streaming for YouTube"
 export const SITE_DESCRIPTION =
   "Upload pre-recorded videos and broadcast 24/7 to YouTube from the cloud. No local computer required — always-on cloud live streaming for creators."
 
@@ -17,7 +17,7 @@ export const SITE_KEYWORDS = [
   "YouTube 24/7 stream",
   "loop video on YouTube live",
   "always-on YouTube broadcast",
-  "LiveIt",
+  "PermaRelay",
 ]
 
 export function absoluteUrl(path = "/"): string {

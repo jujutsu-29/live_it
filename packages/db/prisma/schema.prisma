@@ -26,6 +26,7 @@ model User {
   sessions      Session[]
   videos        Video[]
   playlists     Playlist[]
+  streamDestinations StreamDestination[]
   streamKey     String?      @unique
   youtubeUserName String?   
 }
@@ -191,4 +192,30 @@ model PlaylistItem {
   @@unique([playlistId, position])
   @@index([videoId])
   @@map("playlist_items")
+}
+
+enum DestinationPlatform {
+  youtube
+  twitch
+  kick
+  facebook
+  linkedin
+  custom_rtmp
+}
+
+model StreamDestination {
+  id                 String              @id @default(cuid())
+  userId             String
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platform           DestinationPlatform
+  label              String
+  rtmpUrl            String
+  encryptedStreamKey String
+  isEnabled          Boolean             @default(true)
+  lastConnectedAt    DateTime?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  @@index([userId])
+  @@map("stream_destinations")
 }

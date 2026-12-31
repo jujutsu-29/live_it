@@ -4,10 +4,7 @@ import { useEffect, useState } from "react"
 import { useSession } from "next-auth/react"
 import {
   CheckCircle2,
-  Copy,
   Edit3,
-  Eye,
-  EyeOff,
   KeyRound,
   Save,
   ShieldCheck,
@@ -23,8 +20,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useToast } from "@/hooks/use-toast"
-import { decrypt } from "@/lib/actions/crypto"
-import { getUserStreamKey, updateProfile } from "@/lib/actions/user"
+import { getOwnStreamSettings, updateProfile } from "@/lib/actions/user"
 
 export default function ProfilePage() {
   const { data: session } = useSession()
@@ -33,7 +29,6 @@ export default function ProfilePage() {
   const [isEditing, setIsEditing] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [isLoadingKey, setIsLoadingKey] = useState(true)
-  const [showKey, setShowKey] = useState(false)
   const [profile, setProfile] = useState({
     name: "",
     email: "",
@@ -42,7 +37,7 @@ export default function ProfilePage() {
     youtubeUserName: "",
   })
   const [savedSnapshot, setSavedSnapshot] = useState({
-    streamKey: "",
+    hasKey: false,
     youtubeUserName: "",
   })
 
@@ -67,22 +62,16 @@ export default function ProfilePage() {
 
     async function loadStreamKey(id: string) {
       try {
-        const res = await getUserStreamKey(id)
-        let decryptedKey = ""
-        if (res?.streamKey) {
-          decryptedKey = await decrypt(res.streamKey)
-        }
+        const res = await getOwnStreamSettings()
         const handle = res?.youtubeUserName || ""
         if (!cancelled) {
           setProfile((prev) => ({
             ...prev,
-            streamKey: decryptedKey,
+            streamKey: "",
             youtubeUserName: handle,
           }))
-          setSavedSnapshot({ streamKey: decryptedKey, youtubeUserName: handle })
-          if (!decryptedKey) {
-            setIsEditing(true)
-          }
+          setSavedSnapshot({ hasKey: res.hasKey, youtubeUserName: handle })
+          if (!res.hasKey) setIsEditing(true)
         }
       } catch {
         if (!cancelled) {
@@ -115,9 +104,10 @@ export default function ProfilePage() {
         session.user.id,
       )
       setSavedSnapshot({
-        streamKey: profile.streamKey.trim(),
+        hasKey: Boolean(profile.streamKey.trim()) || savedSnapshot.hasKey,
         youtubeUserName: profile.youtubeUserName.trim(),
       })
+      setProfile(prev=>({...prev, streamKey:""}))
       setIsEditing(false)
       toast({
         title: "Destination saved",
@@ -137,30 +127,13 @@ export default function ProfilePage() {
   const handleCancel = () => {
     setProfile((prev) => ({
       ...prev,
-      streamKey: savedSnapshot.streamKey,
+      streamKey: "",
       youtubeUserName: savedSnapshot.youtubeUserName,
     }))
     setIsEditing(false)
   }
 
-  const handleCopyKey = async () => {
-    if (!profile.streamKey) return
-    try {
-      await navigator.clipboard.writeText(profile.streamKey)
-      toast({
-        title: "Copied",
-        description: "Stream key copied to clipboard.",
-      })
-    } catch {
-      toast({
-        title: "Copy failed",
-        description: "Unable to copy stream key automatically.",
-        variant: "destructive",
-      })
-    }
-  }
-
-  const isKeyConfigured = Boolean(savedSnapshot.streamKey)
+  const isKeyConfigured = savedSnapshot.hasKey
   const initials =
     profile.name
       ?.split(" ")
@@ -177,12 +150,10 @@ export default function ProfilePage() {
         headerActions={
           isEditing ? (
             <div className="flex items-center gap-2">
-              {isKeyConfigured && (
-                <Button variant="outline" size="sm" onClick={handleCancel} disabled={isSaving} className="h-8 bg-transparent">
-                  <X className="mr-1.5 h-3.5 w-3.5" />
-                  Cancel
-                </Button>
-              )}
+              {isKeyConfigured && <Button variant="outline" size="sm" onClick={handleCancel} disabled={isSaving} className="h-8 bg-transparent">
+                <X className="mr-1.5 h-3.5 w-3.5" />
+                Cancel
+              </Button>}
               <Button size="sm" onClick={() => void handleSave()} disabled={isSaving} className="h-8">
                 <Save className="mr-1.5 h-3.5 w-3.5" />
                 {isSaving ? "Saving…" : "Save Changes"}
@@ -265,7 +236,7 @@ export default function ProfilePage() {
                     </CardDescription>
                   </div>
                   <span className="hidden sm:inline-flex rounded border border-border bg-secondary px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
-                    rtmp://a.rtmp.youtube.com/live2
+                    rtmps://a.rtmps.youtube.com:443/live2
                   </span>
                 </div>
               </CardHeader>
@@ -278,37 +249,19 @@ export default function ProfilePage() {
                     <div className="relative flex-1">
                       <Input
                         id="streamKey"
-                        type={showKey ? "text" : "password"}
+                        type="password"
+                        autoComplete="new-password"
                         value={isLoadingKey ? "" : profile.streamKey}
                         onChange={(e) => setProfile({ ...profile, streamKey: e.target.value })}
                         disabled={!isEditing || isLoadingKey}
                         placeholder={
                           isLoadingKey
                             ? "Loading stream key…"
-                            : "Paste your YouTube Studio stream key (e.g. abcd-efgh-ijkl-mnop)"
+                            : isKeyConfigured ? "Saved securely. Enter a new key to replace." : "Paste your YouTube Studio stream key"
                         }
                         className="bg-background pr-10 font-mono text-xs"
                       />
-                      <button
-                        type="button"
-                        onClick={() => setShowKey((prev) => !prev)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                        aria-label={showKey ? "Hide stream key" : "Show stream key"}
-                      >
-                        {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
                     </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      onClick={() => void handleCopyKey()}
-                      disabled={!profile.streamKey}
-                      className="shrink-0 bg-transparent"
-                      aria-label="Copy stream key"
-                    >
-                      <Copy className="h-4 w-4" />
-                    </Button>
                   </div>
                   <p className="text-[11px] text-muted-foreground">
                     Find this in <span className="text-foreground">YouTube Studio → Go Live → Stream Settings → Stream key</span>.
@@ -332,25 +285,8 @@ export default function ProfilePage() {
               </CardContent>
               {isEditing && (
                 <CardFooter className="flex items-center justify-end gap-2 border-t border-border pt-4">
-                  {isKeyConfigured && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={handleCancel}
-                      disabled={isSaving}
-                      className="bg-transparent"
-                    >
-                      <X className="mr-1.5 h-3.5 w-3.5" />
-                      Cancel
-                    </Button>
-                  )}
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => void handleSave()}
-                    disabled={isSaving || isLoadingKey}
-                  >
+                  {isKeyConfigured && <Button type="button" variant="outline" onClick={handleCancel} disabled={isSaving} className="bg-transparent">Cancel</Button>}
+                  <Button type="button" size="sm" onClick={() => void handleSave()} disabled={isSaving || isLoadingKey}>
                     <Save className="mr-1.5 h-3.5 w-3.5" />
                     {isSaving ? "Saving…" : "Save Stream Key"}
                   </Button>

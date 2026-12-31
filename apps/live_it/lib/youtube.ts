@@ -1,0 +1,352 @@
+import type { NextRequest } from "next/server"
+
+export const YOUTUBE_OAUTH_PROVIDER = "youtube-live"
+export const YOUTUBE_OAUTH_SCOPE = "https://www.googleapis.com/auth/youtube"
+export const YOUTUBE_STATE_COOKIE = "yt_oauth_state"
+
+export type YouTubeErrorCode =
+  | "live_not_enabled"
+  | "no_channel"
+  | "oauth_failed"
+  | "stream_key_failed"
+  | "access_denied"
+
+export class YouTubeApiError extends Error {
+  readonly code: YouTubeErrorCode
+
+  constructor(code: YouTubeErrorCode, message: string) {
+    super(message)
+    this.name = "YouTubeApiError"
+    this.code = code
+  }
+}
+
+export interface YouTubeTokenResponse {
+  access_token: string
+  refresh_token?: string
+  expires_in?: number
+  scope?: string
+  token_type?: string
+  id_token?: string
+}
+
+export interface YouTubeChannelInfo {
+  id: string
+  title: string
+  handle: string
+}
+
+export interface YouTubeStreamInfo {
+  streamId: string
+  streamKey: string
+  ingestionAddress: string
+}
+
+function getGoogleOAuthConfig() {
+  const clientId = process.env.GOOGLE_CLIENT_ID
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET
+
+  if (!clientId || !clientSecret) {
+    throw new YouTubeApiError(
+      "oauth_failed",
+      "Google OAuth credentials are not configured on the server.",
+    )
+  }
+
+  return { clientId, clientSecret }
+}
+
+export function getRequestOrigin(request: NextRequest): string {
+  const forwardedHost = request.headers.get("x-forwarded-host")
+  if (forwardedHost) {
+    const forwardedProto =
+      request.headers.get("x-forwarded-proto") ||
+      (forwardedHost.startsWith("localhost") || forwardedHost.startsWith("127.0.0.1")
+        ? "http"
+        : "https")
+    return `${forwardedProto}://${forwardedHost}`
+  }
+  return request.nextUrl.origin
+}
+
+export function getYouTubeCallbackUrl(origin: string): string {
+  return `${origin}/api/oauth/youtube/callback`
+}
+
+export function buildYouTubeAuthUrl({
+  origin,
+  state,
+}: {
+  origin: string
+  state: string
+}): string {
+  const { clientId } = getGoogleOAuthConfig()
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: getYouTubeCallbackUrl(origin),
+    response_type: "code",
+    scope: YOUTUBE_OAUTH_SCOPE,
+    access_type: "offline",
+    prompt: "consent",
+    include_granted_scopes: "true",
+    state,
+  })
+  return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`
+}
+
+export async function exchangeYouTubeCode({
+  code,
+  origin,
+}: {
+  code: string
+  origin: string
+}): Promise<YouTubeTokenResponse> {
+  const { clientId, clientSecret } = getGoogleOAuthConfig()
+
+  const body = new URLSearchParams({
+    code,
+    client_id: clientId,
+    client_secret: clientSecret,
+    redirect_uri: getYouTubeCallbackUrl(origin),
+    grant_type: "authorization_code",
+  })
+
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: body.toString(),
+    cache: "no-store",
+  })
+
+  const data = (await response.json().catch(() => null)) as
+    | (YouTubeTokenResponse & { error?: string; error_description?: string })
+    | null
+
+  if (!response.ok || !data?.access_token) {
+    throw new YouTubeApiError(
+      "oauth_failed",
+      data?.error_description || data?.error || "Failed to exchange authorization code for tokens.",
+    )
+  }
+
+  return data
+}
+
+interface GoogleApiErrorPayload {
+  error?: {
+    code?: number
+    message?: string
+    errors?: Array<{
+      reason?: string
+      domain?: string
+      message?: string
+    }>
+  }
+}
+
+function isLiveStreamingNotEnabled(status: number, payload: GoogleApiErrorPayload | null): boolean {
+  if (status !== 403 && status !== 400) return false
+  const reasons = payload?.error?.errors?.map((e) => e.reason?.toLowerCase() ?? "") ?? []
+  if (reasons.some((r) => r === "livestreamingnotenabled" || r === "live_streaming_not_enabled")) {
+    return true
+  }
+  const msg = (payload?.error?.message ?? "").toLowerCase()
+  return (
+    msg.includes("live streaming is not enabled") ||
+    msg.includes("livestreamingnotenabled") ||
+    msg.includes("not enabled for live streaming")
+  )
+}
+
+export async function fetchYouTubeChannel(accessToken: string): Promise<YouTubeChannelInfo> {
+  const response = await fetch(
+    "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true",
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: "application/json",
+      },
+      cache: "no-store",
+    },
+  )
+
+  const data = (await response.json().catch(() => null)) as
+    | ({
+        items?: Array<{
+          id?: string
+          snippet?: {
+            title?: string
+            customUrl?: string
+          }
+        }>
+      } & GoogleApiErrorPayload)
+    | null
+
+  if (!response.ok) {
+    throw new YouTubeApiError(
+      "oauth_failed",
+      data?.error?.message || "Failed to fetch YouTube channel details.",
+    )
+  }
+
+  const channel = data?.items?.[0]
+  if (!channel?.id) {
+    throw new YouTubeApiError(
+      "no_channel",
+      "No YouTube channel was found on this Google account.",
+    )
+  }
+
+  const title = channel.snippet?.title?.trim() || "YouTube Channel"
+  const rawCustomUrl = channel.snippet?.customUrl?.trim()
+  let handle = title
+  if (rawCustomUrl) {
+    handle =
+      rawCustomUrl.startsWith("@") || rawCustomUrl.startsWith("http")
+        ? rawCustomUrl
+        : `@${rawCustomUrl}`
+  }
+
+  return {
+    id: channel.id,
+    title,
+    handle,
+  }
+}
+
+interface YouTubeLiveStreamResource {
+  id?: string
+  snippet?: {
+    title?: string
+  }
+  cdn?: {
+    ingestionType?: string
+    ingestionInfo?: {
+      streamName?: string
+      ingestionAddress?: string
+    }
+  }
+  contentDetails?: {
+    isReusable?: boolean
+  }
+  status?: {
+    streamStatus?: string
+  }
+}
+
+function extractStreamInfo(stream: YouTubeLiveStreamResource | undefined): YouTubeStreamInfo | null {
+  const streamKey = stream?.cdn?.ingestionInfo?.streamName?.trim()
+  if (!stream?.id || !streamKey) return null
+  return {
+    streamId: stream.id,
+    streamKey,
+    ingestionAddress:
+      stream.cdn?.ingestionInfo?.ingestionAddress?.trim() || "rtmp://a.rtmp.youtube.com/live2",
+  }
+}
+
+export async function fetchOrCreateReusableStreamKey(
+  accessToken: string,
+): Promise<YouTubeStreamInfo> {
+  const listResponse = await fetch(
+    "https://www.googleapis.com/youtube/v3/liveStreams?part=cdn,snippet,contentDetails,status&mine=true&maxResults=25",
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: "application/json",
+      },
+      cache: "no-store",
+    },
+  )
+
+  const listData = (await listResponse.json().catch(() => null)) as
+    | ({ items?: YouTubeLiveStreamResource[] } & GoogleApiErrorPayload)
+    | null
+
+  if (!listResponse.ok) {
+    if (isLiveStreamingNotEnabled(listResponse.status, listData)) {
+      throw new YouTubeApiError(
+        "live_not_enabled",
+        "Live streaming is not enabled on this YouTube channel.",
+      )
+    }
+    throw new YouTubeApiError(
+      "stream_key_failed",
+      listData?.error?.message || "Failed to list YouTube live streams.",
+    )
+  }
+
+  const items = listData?.items ?? []
+  const rtmpStreams = items.filter(
+    (s) =>
+      s.cdn?.ingestionType === "rtmp" &&
+      Boolean(s.cdn?.ingestionInfo?.streamName?.trim()) &&
+      s.status?.streamStatus !== "error",
+  )
+
+  const preferred =
+    rtmpStreams.find(
+      (s) => s.contentDetails?.isReusable !== false && s.snippet?.title === "LiveIt Default Stream",
+    ) ??
+    rtmpStreams.find((s) => s.contentDetails?.isReusable !== false) ??
+    rtmpStreams[0]
+
+  const existingInfo = extractStreamInfo(preferred)
+  if (existingInfo) {
+    return existingInfo
+  }
+
+  const createResponse = await fetch(
+    "https://www.googleapis.com/youtube/v3/liveStreams?part=snippet,cdn,contentDetails",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        snippet: {
+          title: "LiveIt Default Stream",
+          description: "Reusable RTMP stream key managed by LiveIt",
+        },
+        cdn: {
+          frameRate: "variable",
+          ingestionType: "rtmp",
+          resolution: "variable",
+        },
+        contentDetails: {
+          isReusable: true,
+        },
+      }),
+      cache: "no-store",
+    },
+  )
+
+  const createData = (await createResponse.json().catch(() => null)) as
+    | (YouTubeLiveStreamResource & GoogleApiErrorPayload)
+    | null
+
+  if (!createResponse.ok) {
+    if (isLiveStreamingNotEnabled(createResponse.status, createData)) {
+      throw new YouTubeApiError(
+        "live_not_enabled",
+        "Live streaming is not enabled on this YouTube channel.",
+      )
+    }
+    throw new YouTubeApiError(
+      "stream_key_failed",
+      createData?.error?.message || "Failed to create a reusable YouTube live stream.",
+    )
+  }
+
+  const createdInfo = extractStreamInfo(createData ?? undefined)
+  if (!createdInfo) {
+    throw new YouTubeApiError(
+      "stream_key_failed",
+      "YouTube created a live stream but did not return an RTMP stream key.",
+    )
+  }
+
+  return createdInfo
+}

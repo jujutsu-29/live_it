@@ -1,26 +1,16 @@
 "use server";
 
 import { db } from "@liveit/db";
-import crypto from "crypto";
-import { encrypt } from "./crypto";
+import { auth } from "@/lib/auth";
+import { encrypt } from "@/lib/stream-key";
 
-export const getUserStreamKey = async (userId: string) => {
-    console.log("get user stream key function ", userId);
-    if(!userId) return null;
-    return db.user.findUnique({
-        where: { id: userId },
-        select: {
-            streamKey: true,
-            youtubeUserName: true,
-        },
-    });
-}
 
 export const updateProfile = async (profile: {
     streamKey: string | null;
     youtubeUserName: string | null;
 }, userId: string) => {
-    if(!userId) return null;
+    const session = await auth();
+    if (!userId || session?.user?.id !== userId) throw new Error("Unauthorized");
 
     let encryptStreamKey;
 
@@ -30,8 +20,18 @@ export const updateProfile = async (profile: {
     return db.user.update({
         where: { id: userId },
         data: {
-            streamKey: encryptStreamKey,
+            ...(profile.streamKey ? {streamKey:encryptStreamKey} : {}),
             youtubeUserName: profile.youtubeUserName,
         },
+        select: {id:true},
     });
 }
+
+export async function getOwnStreamSettings() {
+    const session = await auth();
+    if (!session?.user?.id) return {hasKey:false,youtubeUserName:null};
+    const user = await db.user.findUnique({where:{id:session.user.id},select:{streamKey:true,youtubeUserName:true}});
+    return {hasKey:Boolean(user?.streamKey),youtubeUserName:user?.youtubeUserName??null};
+}
+
+export async function hasOwnStreamKey() { return (await getOwnStreamSettings()).hasKey; }

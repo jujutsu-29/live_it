@@ -1,117 +1,69 @@
 import { db } from "@liveit/db";
 import express from "express";
-import { deleteVideoFromS3 } from "./processingJob.js";
-// import { getVideoMetadata } from "./videoMetadata.js";
-import cors from "cors";
-import { downloadVideo, killStreaming, startStreaming } from "./stream.js";
-import { addStreamJob } from "./queue.js";
+import { timingSafeEqual } from "node:crypto";
+import { S3Client, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import { addStreamJob, stopStreamJob, hasStreamJob } from "./queue.js";
 
 const app = express();
-app.use(express.json());
-
-app.use(cors({
-  origin: "*",
-  methods: ["GET", "POST"],
-  credentials: true,
-}));
-
-
-const PORT = process.env.PORT || 4000;
-
-app.listen(PORT, () => {
-  console.log(`Worker listening on port ${PORT}`);
+const s3 = new S3Client({region:process.env.AWS_REGION});
+const configured = () => Boolean(process.env.DATABASE_URL && process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY && process.env.AWS_REGION && process.env.AWS_S3_BUCKET && process.env.WORKER_TOKEN);
+app.disable("x-powered-by");
+app.use(express.json({limit:"16kb"}));
+app.get("/",(_req,res)=>res.json({running:true}));
+app.get("/ready",(_req,res)=>{res.status(configured()?200:503).json({configured:configured()})});
+app.use((req,res,next)=>{
+  const expected=Buffer.from("Bearer "+(process.env.WORKER_TOKEN||""));
+  const presented=Buffer.from(req.headers.authorization||"");
+  if (!process.env.WORKER_TOKEN || expected.length!==presented.length || !timingSafeEqual(expected,presented)){
+    res.status(401).json({error:"Unauthorized"});return;
+  }
+  if (!configured()){res.status(503).json({error:"Worker not configured"});return;}
+  next();
 });
-
-app.post("/delete-video", async (req, res) => {
-  // console.log("Delete request is ", req);
-  const id = req.body.id;
-  // console.log("request body is ", req.body.id);
-  console.log("Delete request for video ID:", id);
-  if (!id) {
-    return res.status(400).send("Video ID is required");
-  }
-
-  try {
-    const video = await db.video.findUnique({ where: { id: id } });
-    // if (!video) return res.status(404).json({ error: "Video not found" });
-    console.log("video found sir ji ", video);
-    if (video?.s3Key) {
-      console.log("Deleting video from S3 with key:", video.s3Key);
-      const resultAWS = await deleteVideoFromS3(video.s3Key);
-      console.log(`Deleted video ${id} from S3`, resultAWS);
-    }
-
-    await db.video.delete({ where: { id: id } });
-    console.log(`Deleted video ${id} from DB`);
-    return res.status(200).json({ message: "Video deleted successfully" });
-
-  } catch (error) {
-    console.error("Error deleting video:", error);
-    return res.status(500).send("Error deleting video");
-  }
-})
-
-
-interface StreamJob {
-  id: string;        // Video ID
-  s3Key: string;
-  streamKey: string;
+app.post("/health",async (_req,res)=>{
+  try { await db.$queryRaw`SELECT 1`; res.json({ready:true}); }
+  catch { res.status(503).json({error:"Database unavailable"}); }
+});
+function valid(id:unknown):id is string {return typeof id==="string" && /^[a-zA-Z0-9_-]{1,100}$/.test(id)}
+async function ownedVideo(body:any) {
+  const {id,userId}=body||{};
+  if(!valid(id)||!valid(userId)) return null;
+  return db.video.findFirst({where:{id,userId}});
 }
+function ownedObject(key:string,userId:string) {return key.startsWith("uploads/"+userId+"/sg-")}
 
-app.post("/start-stream", async (req, res) => {
-  try {
-    const { id, streamKey } = req.body;
-    if (!id || !streamKey) {
-      return res.status(400).json({ error: "Missing id or streamKey" });
+app.post("/start-stream",async(req,res)=>{
+  try{
+    const video=await ownedVideo(req.body);
+    const streamKey=req.body?.streamKey;
+    if(!video || !video.s3Key || !ownedObject(video.s3Key,video.userId)){res.status(404).json({error:"Video not found"});return}
+    if(typeof streamKey!=="string"||!/^[A-Za-z0-9_-]{10,200}$/.test(streamKey)){res.status(400).json({error:"Invalid stream key"});return}
+    if (!addStreamJob({id:video.id,userId:video.userId,s3Key:video.s3Key,streamKey})) {
+      res.status(409).json({error:"Stream is already active or queued"});return;
     }
-
-    const video = await db.video.findUnique({ where: { id } });
-    if (!video || !video.s3Key) {
-      return res.status(404).json({ error: "Video not found or S3 key missing" });
-    }
-
-    // Prepare the job data
-    const jobData: StreamJob = {
-      id: video.id,
-      s3Key: video.s3Key,
-      streamKey: streamKey // Pass the actual streamKey
-    };
-
-    // Add the job to the queue
-    addStreamJob(jobData);
-
-    // Immediately respond to the client
-    return res.status(202).json({ status: "processing_started", message: "Stream processing has been queued." });
-
-  } catch (error) {
-    console.error("Error in /start-stream:", error);
-    res.status(500).json({ error: "Failed to queue stream job." });
-  }
+    res.status(202).json({status:"processing_started"});
+  }catch {res.status(500).json({error:"Failed to queue stream"});}
 });
-
-
-app.post("/stop-stream", async (req, res) => {
+app.post("/stop-stream",async(req,res)=>{
   try {
-    const { id } = req.body;
-    console.log("Request to stop stream for video job ID:", id);
-    if (!id) return res.status(400).json({ error: "Missing id" });
-    console.log(`🛑 Stopping stream for video job ID: ${id}`);
-    killStreaming(id);
-
-    await db.video.updateMany({
-      where: { id: id },
-      data: { status: 'stopped', live_stoppedAt: new Date() },
-    });
-    return res.json({ status: "stream stopped" });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to stop stream" });
-  }
+    const video=await ownedVideo(req.body);
+    if(!video){res.status(404).json({error:"Video not found"});return}
+    await stopStreamJob(video.id);
+    await db.video.updateMany({where:{id:video.id,userId:video.userId},data:{status:"stopped",live_stoppedAt:new Date()}});
+    res.json({status:"stream stopped"});
+  }catch {res.status(500).json({error:"Failed to stop stream"});}
 });
-
-app.listen(4000, () => console.log("🎬 Worker running on port 4000"));
-
-app.get("/", (req, res) => {
-  res.send("Worker is running");
+app.post("/delete-video",async(req,res)=>{
+  try {
+    const video=await ownedVideo(req.body);
+    if(!video){res.status(404).json({error:"Video not found"});return}
+    if(hasStreamJob(video.id)||video.status==="streaming"){res.status(409).json({error:"Stop the stream first"});return}
+    if (video.s3Key && !ownedObject(video.s3Key, video.userId)){res.status(409).json({error:"Legacy video requires migration"});return}
+    for(const key of [video.s3Key,video.thumbnail]){
+      if(key && ownedObject(key,video.userId)) await s3.send(new DeleteObjectCommand({Bucket:process.env.AWS_S3_BUCKET!,Key:key}));
+    }
+    await db.video.delete({where:{id:video.id,userId:video.userId}});
+    res.json({status:"deleted"});
+  }catch {res.status(500).json({error:"Failed to delete video"});}
 });
-
+app.listen(Number(process.env.PORT||4000),"127.0.0.1",()=>console.log("LiveIt worker started"));

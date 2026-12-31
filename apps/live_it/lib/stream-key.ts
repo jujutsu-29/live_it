@@ -1,14 +1,19 @@
-"use server"
+import "server-only"
 
 import crypto from 'crypto';
 
-const ALGORITHM = process.env.ALGORITHM!;
-const ENCRYPTION_KEY = Buffer.from(process.env.STREAM_KEY_ENCRYPTION_KEY!, 'hex'); 
+function config() {
+  const ALGORITHM = process.env.ALGORITHM || 'aes-256-gcm';
+  const key = process.env.STREAM_KEY_ENCRYPTION_KEY || '';
+  if (ALGORITHM !== 'aes-256-gcm' || !/^[a-fA-F0-9]{64}$/.test(key)) throw new Error('Stream key encryption is unavailable');
+  return {ALGORITHM, ENCRYPTION_KEY: Buffer.from(key, 'hex')};
+}
 const IV_LENGTH = 16;
 
 
 export async function encrypt(text: string): Promise<string> {
-  const iv = crypto.randomBytes(IV_LENGTH); 
+  const {ALGORITHM, ENCRYPTION_KEY} = config();
+  const iv = crypto.randomBytes(IV_LENGTH);
   const cipher = crypto.createCipheriv(ALGORITHM, ENCRYPTION_KEY, iv) as crypto.CipherGCM;
   let encrypted = cipher.update(text, 'utf8', 'hex');
   encrypted += cipher.final('hex');
@@ -18,11 +23,12 @@ export async function encrypt(text: string): Promise<string> {
 
 export async function decrypt(encryptedText: string): Promise<string> {
   try {
+    const {ALGORITHM, ENCRYPTION_KEY} = config();
     const parts = encryptedText.split(':');
     if (parts.length !== 3) {
       throw new Error("Invalid encrypted text format: Expected iv:authTag:data");
     }
-    const iv = Buffer.from(parts[0], 'hex'); 
+    const iv = Buffer.from(parts[0], 'hex');
     const authTag = Buffer.from(parts[1], 'hex');
     const encryptedData = parts[2];
 
@@ -37,8 +43,8 @@ export async function decrypt(encryptedText: string): Promise<string> {
     decrypted += decipher.final('utf8');
     return decrypted;
   } catch (error) {
-    console.error("Decryption failed:", error);
-    return ""; 
+    console.error("Stream key decryption failed");
+    return "";
   }
 }
 

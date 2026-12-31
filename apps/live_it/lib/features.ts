@@ -13,6 +13,7 @@ export const features = {
   reducedMotion: isStaging,
   paidPlans: isStaging,
   playlists: isStaging,
+  obsRelay: isStaging,
 } as const
 
 export type FeatureFlag = keyof typeof features

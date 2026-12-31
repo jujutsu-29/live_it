@@ -33,13 +33,15 @@ Use only for urgent production issues that cannot wait for the next `staging` re
    git checkout -b hotfix/critical-issue
    ```
 2. Open a PR targeting **`master`**, pass CI, review, and merge.
-3. **Back-merge `master` into `staging`** immediately so `staging` stays in sync:
-   ```bash
-   git checkout staging && git pull
-   git merge origin/master
-   git push origin staging
-   ```
-   *(Or open a PR from `master` -> `staging` if branch protection blocks direct pushes.)*
+3. **Back-merge `master` into `staging`** so `staging` stays in sync:
+   - **Automatic:** [`.github/workflows/sync-staging.yml`](../.github/workflows/sync-staging.yml) automatically back-merges `master` into `staging` on every push to `master` (and can also be triggered manually via `workflow_dispatch`). If a merge conflict occurs, the workflow aborts cleanly and opens a `master` -> `staging` sync PR for manual conflict resolution.
+   - **Manual fallback** (if needed):
+     ```bash
+     git checkout staging && git pull
+     git merge origin/master
+     git push origin staging
+     ```
+     *(Or open a PR from `master` -> `staging` if branch protection blocks direct pushes.)*
 
 ## Feature Flags & Unshipped Features
 

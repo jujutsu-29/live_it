@@ -1,6 +1,14 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { db } from "@liveit/db"
 import { auth } from "@/lib/auth"
+import {
+  createPrismaBillingStore,
+  resolveEffectiveUserQuotas,
+} from "@/lib/billing/subscriptions"
+import {
+  assertChannelStreamingQuota,
+  createPrismaChannelQuotaStore,
+} from "@/lib/channel-quotas"
 import { assertStreamStartQuota } from "@/lib/quotas"
 import { getDecryptedUserStreamKey } from "@/lib/stream-key"
 import { callWorker } from "@/lib/worker-client"
@@ -95,6 +103,35 @@ export async function POST(request: NextRequest) {
             "YouTube stream key is not configured. Please add your stream key in Profile settings.",
         },
         { status: 400 },
+      )
+    }
+
+    const [effectiveQuotas, youtubeAccount] = await Promise.all([
+      resolveEffectiveUserQuotas(userId, createPrismaBillingStore(db)),
+      db.account.findFirst({
+        where: { userId, provider: "youtube" },
+        select: { providerAccountId: true },
+      }),
+    ])
+
+    const channelQuota = await assertChannelStreamingQuota({
+      userId,
+      userEmail: session?.user?.email ?? null,
+      youtubeChannelId: youtubeAccount?.providerAccountId ?? null,
+      rawStreamKey: streamKey,
+      planId: effectiveQuotas.planId,
+      store: createPrismaChannelQuotaStore(db),
+    })
+
+    if (!channelQuota.ok) {
+      return NextResponse.json(
+        {
+          error: channelQuota.error,
+          code: channelQuota.code,
+          upgradeRequired: channelQuota.upgradeRequired,
+          remainingMinutes: channelQuota.remainingMinutes,
+        },
+        { status: channelQuota.code === "LIGHTSAIL_TRANSFER_CAP_REACHED" ? 429 : 402 },
       )
     }
 

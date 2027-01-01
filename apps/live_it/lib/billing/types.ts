@@ -36,17 +36,17 @@ export const PLAN_PRICING: Record<PlanId, PlanPricing> = {
   },
   creator: {
     planId: "creator",
-    inrMonthly: 2399,
-    usdMonthly: 29,
-    inrDisplay: "₹2,399",
-    usdDisplay: "$29",
+    inrMonthly: 1499,
+    usdMonthly: 19,
+    inrDisplay: "₹1,499",
+    usdDisplay: "$19",
   },
   pro_studio: {
     planId: "pro_studio",
-    inrMonthly: 6499,
-    usdMonthly: 79,
-    inrDisplay: "₹6,499",
-    usdDisplay: "$79",
+    inrMonthly: 3999,
+    usdMonthly: 49,
+    inrDisplay: "₹3,999",
+    usdDisplay: "$49",
   },
 }
 

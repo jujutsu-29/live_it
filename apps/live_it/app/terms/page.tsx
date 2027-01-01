@@ -261,12 +261,36 @@ export default function TermsOfServicePage() {
               </p>
             </article>
 
-            {/* 7. Changes & Contact */}
+            {/* 7. Billing, Cancellation & Refunds */}
+            <article className="rounded-2xl border border-border bg-card p-6 sm:p-8">
+              <div className="flex items-center gap-2.5">
+                <Scale className="h-4 w-4 text-primary" />
+                <h2 className="text-lg font-semibold text-foreground">
+                  7. Billing, Cancellation &amp; Refunds
+                </h2>
+              </div>
+              <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
+                Paid PermaRelay plans are billed on a recurring monthly basis through our
+                authorized payment processor. You may cancel your subscription at any time before
+                your next renewal date; access continues until the end of the current billing
+                period. Full eligibility and refund timelines (5–7 business days for approved
+                refunds) are detailed in our{" "}
+                <Link
+                  href="/refund-policy"
+                  className="font-medium text-primary underline underline-offset-4 hover:opacity-80"
+                >
+                  Refund &amp; Cancellation Policy
+                </Link>
+                .
+              </p>
+            </article>
+
+            {/* 8. Changes & Contact */}
             <article className="rounded-2xl border border-border bg-card p-6 sm:p-8">
               <div className="flex items-center gap-2.5">
                 <Mail className="h-4 w-4 text-primary" />
                 <h2 className="text-lg font-semibold text-foreground">
-                  7. Changes to Terms &amp; Contact
+                  8. Changes to Terms &amp; Contact
                 </h2>
               </div>
               <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
@@ -275,8 +299,14 @@ export default function TermsOfServicePage() {
                 Terms.
               </p>
               <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
-                If you have questions about these Terms of Service or need support, please contact
-                us at{" "}
+                If you have questions about these Terms of Service or need support, visit our{" "}
+                <Link
+                  href="/contact"
+                  className="font-medium text-primary underline underline-offset-4 hover:opacity-80"
+                >
+                  Contact page
+                </Link>{" "}
+                or email us at{" "}
                 <a
                   href={`mailto:${SUPPORT_EMAIL}`}
                   className="font-medium text-primary underline underline-offset-4 hover:opacity-80"
@@ -306,6 +336,12 @@ export default function TermsOfServicePage() {
             </Link>
             <Link href="/terms" className="text-foreground font-medium transition-colors">
               Terms of Service
+            </Link>
+            <Link href="/refund-policy" className="hover:text-foreground transition-colors">
+              Refund Policy
+            </Link>
+            <Link href="/contact" className="hover:text-foreground transition-colors">
+              Contact
             </Link>
             <Link href="/signin" className="hover:text-foreground transition-colors">
               Sign In

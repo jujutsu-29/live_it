@@ -3,7 +3,7 @@ export const isStaging =
   process.env.NEXT_PUBLIC_ENABLE_BETA_FEATURES === "true"
 
 export const features = {
-  studio: isStaging,
+  studio: true,
   schedule: true,
   youtubeLinks: isStaging,
   legacyVideoList: isStaging,
@@ -17,7 +17,7 @@ export const features = {
   destinations: isStaging,
   recordings: isStaging,
   unifiedChat: isStaging,
-  overlays: isStaging,
+  overlays: true,
   streamHealth: true,
   creatorGrowth: true,
   audienceAnalytics: isStaging,

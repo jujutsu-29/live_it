@@ -7,6 +7,7 @@ import {
   CalendarClock,
   Film,
   KeyRound,
+  Layers,
   ListVideo,
   Play,
   Radio,
@@ -14,6 +15,7 @@ import {
   ShieldCheck,
   Square,
   Upload,
+  Video,
 } from "lucide-react"
 import { Navigation } from "@/components/navigation"
 import { BrandLogo } from "@/components/brand-logo"
@@ -103,6 +105,20 @@ const features = [
     title: "Automated Stream Scheduling",
     description:
       "Pick a date and time for hands-free broadcast start and stop, so your channel goes live on schedule without manual supervision.",
+  },
+  {
+    icon: Video,
+    badge: "Record",
+    title: "Browser Studio & Cloud Save",
+    description:
+      "Capture camera, microphone, and screen shares directly in your browser and save recordings straight to your cloud Video Library.",
+  },
+  {
+    icon: Layers,
+    badge: "Branding",
+    title: "Brand Kits & Live Overlays",
+    description:
+      "Upload your channel logo and layer lower-thirds, Now Playing badges, countdown timers, and scrolling tickers onto live broadcasts.",
   },
   {
     icon: ShieldCheck,
@@ -227,7 +243,8 @@ export default function LandingPage() {
                       { label: "Video Library", active: true, visible: true },
                       { label: "Playlists", active: false, visible: featureFlags.playlists },
                       { label: "Schedule", active: false, visible: featureFlags.schedule },
-                      { label: "Destinations", active: false, visible: featureFlags.destinations },
+                      { label: "Studio", active: false, visible: featureFlags.studio },
+                      { label: "Overlays", active: false, visible: featureFlags.overlays },
                       { label: "Stream Health", active: false, visible: featureFlags.streamHealth },
                       { label: "YouTube Key", active: false, visible: true },
                     ]
@@ -408,8 +425,9 @@ export default function LandingPage() {
                   Everything live in Production for always-on cloud streaming
                 </h2>
                 <p className="mt-3 text-sm text-muted-foreground sm:text-base leading-relaxed">
-                  Built for creators who want continuous 24/7 channels, hands-free scheduling,
-                  multistream reach, and reliable broadcast monitoring without keeping a laptop on.
+                  Built for creators who want continuous 24/7 channels, browser recording,
+                  on-stream branding, hands-free scheduling, and reliable broadcast monitoring
+                  without keeping a laptop on.
                 </p>
               </div>
               <div className="inline-flex w-fit shrink-0 items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-medium text-emerald-300">
@@ -421,7 +439,7 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {features.map((feature) => {
                 const Icon = feature.icon
                 return (

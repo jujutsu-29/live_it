@@ -18,6 +18,7 @@ export const features = {
   recordings: isStaging,
   unifiedChat: isStaging,
   overlays: isStaging,
+  streamHealth: isStaging,
 } as const
 
 export type FeatureFlag = keyof typeof features

@@ -13,6 +13,7 @@ const GATED_PAGE_ROUTES: Array<{ prefix: string; flag: FeatureFlag }> = [
   { prefix: "/recordings", flag: "recordings" },
   { prefix: "/chat", flag: "unifiedChat" },
   { prefix: "/overlays", flag: "overlays" },
+  { prefix: "/health", flag: "streamHealth" },
 ]
 
 const GATED_API_ROUTES: Array<{ prefix: string; flag: FeatureFlag; exact?: boolean }> = [
@@ -29,6 +30,7 @@ const GATED_API_ROUTES: Array<{ prefix: string; flag: FeatureFlag; exact?: boole
   { prefix: "/api/recordings", flag: "recordings" },
   { prefix: "/api/chat", flag: "unifiedChat" },
   { prefix: "/api/overlays", flag: "overlays" },
+  { prefix: "/api/telemetry", flag: "streamHealth" },
 ]
 
 function matchesRoute(pathname: string, prefix: string, exact = false): boolean {
@@ -80,5 +82,7 @@ export const config = {
     "/api/chat/:path*",
     "/overlays/:path*",
     "/api/overlays/:path*",
+    "/health/:path*",
+    "/api/telemetry/:path*",
   ],
 }

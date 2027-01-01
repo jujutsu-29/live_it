@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { signOut, useSession } from "next-auth/react"
@@ -172,6 +172,8 @@ function SidebarNavGroup({
   )
 }
 
+const SIDEBAR_SCROLL_STORAGE_KEY = "permarelay:sidebar-scroll"
+
 export function AppShell({
   title,
   description,
@@ -183,6 +185,33 @@ export function AppShell({
   const { data: session } = useSession()
   const user = session?.user
   const [collapsed, setCollapsed] = useState(false)
+  const navScrollRef = useRef<HTMLDivElement | null>(null)
+
+  useLayoutEffect(() => {
+    const el = navScrollRef.current
+    if (!el) return
+    try {
+      const saved = window.sessionStorage.getItem(SIDEBAR_SCROLL_STORAGE_KEY)
+      if (saved !== null) {
+        const parsed = Number.parseInt(saved, 10)
+        if (Number.isFinite(parsed) && parsed >= 0) {
+          el.scrollTop = parsed
+        }
+      }
+    } catch {
+      // Ignore storage access errors in restricted browsers.
+    }
+  }, [pathname])
+
+  const handleNavScroll = () => {
+    const el = navScrollRef.current
+    if (!el) return
+    try {
+      window.sessionStorage.setItem(SIDEBAR_SCROLL_STORAGE_KEY, String(el.scrollTop))
+    } catch {
+      // Ignore storage access errors.
+    }
+  }
 
   const initials =
     user?.name
@@ -225,7 +254,11 @@ export function AppShell({
         </div>
 
         {/* Navigation Links */}
-        <div className="flex-1 overflow-y-auto px-2.5 py-4 space-y-6">
+        <div
+          ref={navScrollRef}
+          onScroll={handleNavScroll}
+          className="flex-1 overflow-y-auto px-2.5 py-4 space-y-6"
+        >
           <SidebarNavGroup
             label="Workspace"
             items={workspaceNav}

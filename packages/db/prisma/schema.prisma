@@ -27,6 +27,7 @@ model User {
   videos        Video[]
   playlists     Playlist[]
   streamDestinations StreamDestination[]
+  overlayPresets OverlayPreset[]
   streamKey     String?      @unique
   youtubeUserName String?   
 }
@@ -218,4 +219,18 @@ model StreamDestination {
 
   @@index([userId])
   @@map("stream_destinations")
+}
+
+model OverlayPreset {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  isDefault Boolean  @default(false)
+  config    Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@map("overlay_presets")
 }

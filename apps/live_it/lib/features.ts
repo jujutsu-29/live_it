@@ -21,6 +21,7 @@ export const features = {
   streamHealth: isStaging,
   creatorGrowth: isStaging,
   audienceAnalytics: isStaging,
+  billing: isStaging,
 } as const
 
 export type FeatureFlag = keyof typeof features

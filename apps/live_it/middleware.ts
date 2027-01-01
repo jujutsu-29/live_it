@@ -17,6 +17,7 @@ const GATED_PAGE_ROUTES: Array<{ prefix: string; flag: FeatureFlag }> = [
   { prefix: "/growth", flag: "creatorGrowth" },
   { prefix: "/watch", flag: "creatorGrowth" },
   { prefix: "/analytics", flag: "audienceAnalytics" },
+  { prefix: "/billing", flag: "billing" },
 ]
 
 const GATED_API_ROUTES: Array<{ prefix: string; flag: FeatureFlag; exact?: boolean }> = [
@@ -36,6 +37,7 @@ const GATED_API_ROUTES: Array<{ prefix: string; flag: FeatureFlag; exact?: boole
   { prefix: "/api/telemetry", flag: "streamHealth" },
   { prefix: "/api/share-pages", flag: "creatorGrowth" },
   { prefix: "/api/analytics", flag: "audienceAnalytics" },
+  { prefix: "/api/billing", flag: "billing" },
 ]
 
 function matchesRoute(pathname: string, prefix: string, exact = false): boolean {
@@ -94,5 +96,7 @@ export const config = {
     "/api/share-pages/:path*",
     "/analytics/:path*",
     "/api/analytics/:path*",
+    "/billing/:path*",
+    "/api/billing/:path*",
   ],
 }

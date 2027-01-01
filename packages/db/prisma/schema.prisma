@@ -29,6 +29,7 @@ model User {
   streamDestinations StreamDestination[]
   overlayPresets OverlayPreset[]
   sharePages    SharePage[]
+  subscription  Subscription?
   streamKey     String?      @unique
   youtubeUserName String?   
 }
@@ -269,4 +270,40 @@ model StreamReminder {
   @@unique([sharePageId, email])
   @@index([sharePageId])
   @@map("stream_reminders")
+}
+
+model Subscription {
+  id                     String    @id @default(cuid())
+  userId                 String    @unique
+  provider               String
+  providerCustomerId     String?
+  providerSubscriptionId String?   @unique
+  planId                 String    @default("free")
+  status                 String    @default("active")
+  currency               String    @default("INR")
+  mode                   String    @default("test")
+  currentPeriodStart     DateTime?
+  currentPeriodEnd       DateTime?
+  cancelAtPeriodEnd      Boolean   @default(false)
+  canceledAt             DateTime?
+  graceUntil             DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, currentPeriodEnd])
+}
+
+model BillingWebhookEvent {
+  id          String   @id @default(cuid())
+  provider    String
+  eventId     String
+  eventType   String
+  userId      String?
+  payloadHash String?
+  processedAt DateTime @default(now())
+
+  @@unique([provider, eventId])
+  @@index([userId, processedAt])
 }

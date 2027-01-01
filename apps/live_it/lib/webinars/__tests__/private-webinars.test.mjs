@@ -15,6 +15,12 @@ import {
   purgeExpiredAttendanceRecords,
   sha256Hex,
 } from "../service.ts";
+import {
+  buildPrivateInviteUrl,
+  isValidPrivatePlaybackUrl,
+  sendWebinarCancellationEmail,
+  sendWebinarInviteEmail,
+} from "../email.ts";
 
 const SECRET = "test-webinar-hmac-secret-at-least-32-chars";
 const NOW = new Date("2027-02-01T15:00:00.000Z");
@@ -342,4 +348,90 @@ test("retention window purge removes expired attendance records and calls delete
   assert.equal(dbPurge.deletedCount, 1);
   assert.equal(capturedWhere.webinarId, "web-1");
   assert.ok(capturedWhere.joinedAt.lt instanceof Date);
+});
+
+test("private playback URL validation requires valid https URL", () => {
+  assert.equal(isValidPrivatePlaybackUrl("https://cdn.example.com/private/stream.m3u8"), true);
+  assert.equal(isValidPrivatePlaybackUrl(""), false);
+  assert.equal(isValidPrivatePlaybackUrl("   "), false);
+  assert.equal(isValidPrivatePlaybackUrl("http://cdn.example.com/insecure.m3u8"), false);
+  assert.equal(isValidPrivatePlaybackUrl("not-a-url"), false);
+});
+
+test("invite and cancellation email helpers handle unconfigured fallback and Resend delivery with HTML escaping", async () => {
+  const originalKey = process.env.RESEND_API_KEY;
+  const originalFrom = process.env.RESEND_FROM_EMAIL;
+  try {
+    delete process.env.RESEND_API_KEY;
+
+    const unconfigured = await sendWebinarInviteEmail({
+      to: "alice@example.com",
+      attendeeName: "Alice",
+      webinarTitle: "Q1 Briefing",
+      formattedScheduledAt: "Feb 5, 2027, 1:00 PM",
+      timezone: "America/New_York",
+      durationMinutes: 60,
+      inviteUrl: buildPrivateInviteUrl({
+        origin: "https://permarelay.co.in",
+        webinarSlug: "q1-briefing",
+        accessToken: "tok_abc123",
+      }),
+    });
+    assert.equal(unconfigured.sent, false);
+    assert.equal(unconfigured.provider, "unconfigured");
+
+    process.env.RESEND_API_KEY = "re_test_key_redacted";
+    process.env.RESEND_FROM_EMAIL = "PermaRelay <invites@permarelay.co.in>";
+    const sentPayloads = [];
+    const mockFetch = async (_url, init) => {
+      sentPayloads.push(JSON.parse(init.body));
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return { id: "msg_123" };
+        },
+      };
+    };
+
+    const inviteRes = await sendWebinarInviteEmail(
+      {
+        to: "alice@example.com",
+        attendeeName: "<script>alert(1)</script>",
+        webinarTitle: "Roadmap & Q&A",
+        formattedScheduledAt: "Feb 5, 2027, 1:00 PM",
+        timezone: "Asia/Kolkata",
+        durationMinutes: 45,
+        inviteUrl: buildPrivateInviteUrl({
+          origin: "https://permarelay.co.in",
+          webinarSlug: "roadmap-qa",
+          accessToken: "tok_xyz",
+        }),
+      },
+      { fetchImpl: mockFetch },
+    );
+    assert.equal(inviteRes.sent, true);
+    assert.equal(inviteRes.provider, "resend");
+    assert.equal(inviteRes.messageId, "msg_123");
+    assert.doesNotMatch(sentPayloads[0].html, /<script>/);
+    assert.match(sentPayloads[0].html, /&lt;script&gt;/);
+    assert.match(sentPayloads[0].text, /invite=roadmap-qa&token=tok_xyz/);
+
+    const notice = generateCancellationNotice({
+      webinar: makeWebinar(),
+      registrations: [makeRegistration()],
+      reason: "Speaker rescheduled <b>next week</b>",
+      now: NOW,
+    });
+    const cancelRes = await sendWebinarCancellationEmail({ notice }, { fetchImpl: mockFetch });
+    assert.equal(cancelRes.provider, "resend");
+    assert.equal(cancelRes.sentCount, 1);
+    assert.equal(cancelRes.failedCount, 0);
+    assert.doesNotMatch(sentPayloads[1].html, /<b>next week<\/b>/);
+  } finally {
+    if (originalKey === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = originalKey;
+    if (originalFrom === undefined) delete process.env.RESEND_FROM_EMAIL;
+    else process.env.RESEND_FROM_EMAIL = originalFrom;
+  }
 });

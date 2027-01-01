@@ -418,7 +418,7 @@ function Schedule() {
                 .
               </p>
               <p>
-                Allow at least 90 seconds for event setup. The worker prepares
+                Allow at least 90 seconds for event setup. PermaRelay prepares your
                 media based on file size. Schedule large playlists well in
                 advance.
               </p>

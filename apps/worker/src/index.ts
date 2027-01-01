@@ -50,9 +50,11 @@ app.post("/start-stream",async(req,res)=>{
   try{
     const video=await ownedVideo(req.body);
     const streamKey=req.body?.streamKey;
+    const rawOverlay=req.body?.overlayConfig;
+    const overlayConfig=rawOverlay && typeof rawOverlay==="object" && rawOverlay.enabled===true ? rawOverlay : undefined;
     if(!video || !video.s3Key || !ownedObject(video.s3Key,video.userId)){res.status(404).json({error:"Video not found"});return}
     if(typeof streamKey!=="string"||!/^[A-Za-z0-9_-]{10,200}$/.test(streamKey)){res.status(400).json({error:"Invalid stream key"});return}
-    if (!addStreamJob({id:video.id,userId:video.userId,s3Key:video.s3Key,streamKey})) {
+    if (!addStreamJob({id:video.id,userId:video.userId,s3Key:video.s3Key,streamKey,title:video.title,overlayConfig})) {
       res.status(409).json({error:"Stream is already active or queued"});return;
     }
     res.status(202).json({status:"processing_started"});

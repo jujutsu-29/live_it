@@ -1,6 +1,10 @@
 import { type NextRequest, NextResponse } from "next/server"
+import { isStaging } from "@/lib/features"
 
 export async function GET(request: NextRequest) {
+  if (!isStaging) {
+    return NextResponse.json({ error: "Not Found" }, { status: 404 })
+  }
   // Mock YouTube OAuth endpoint
   const searchParams = request.nextUrl.searchParams
   const code = searchParams.get("code")
@@ -28,6 +32,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  if (!isStaging) {
+    return NextResponse.json({ error: "Not Found" }, { status: 404 })
+  }
   try {
     const body = await request.json()
 

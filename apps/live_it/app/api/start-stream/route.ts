@@ -12,6 +12,7 @@ import {
 import { assertStreamStartQuota } from "@/lib/quotas"
 import { getDecryptedUserStreamKey } from "@/lib/stream-key"
 import { callWorker } from "@/lib/worker-client"
+import { YOUTUBE_OAUTH_PROVIDER } from "@/lib/youtube"
 import type { OverlayPresetDelegate } from "@/lib/overlays/types"
 
 interface StartStreamBody {
@@ -111,7 +112,7 @@ export async function POST(request: NextRequest) {
     const [effectiveQuotas, youtubeAccount] = await Promise.all([
       resolveEffectiveUserQuotas(userId, createPrismaBillingStore(db)),
       db.account.findFirst({
-        where: { userId, provider: "youtube" },
+        where: { userId, provider: YOUTUBE_OAUTH_PROVIDER },
         select: { providerAccountId: true },
       }),
     ])

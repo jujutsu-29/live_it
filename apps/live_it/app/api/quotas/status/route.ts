@@ -10,6 +10,7 @@ import {
   getChannelQuotaStatus,
 } from "@/lib/channel-quotas"
 import { getDecryptedUserStreamKey } from "@/lib/stream-key"
+import { YOUTUBE_OAUTH_PROVIDER } from "@/lib/youtube"
 
 export async function GET() {
   try {
@@ -26,7 +27,7 @@ export async function GET() {
     const [effectiveQuotas, youtubeAccount, streamKey] = await Promise.all([
       resolveEffectiveUserQuotas(userId, createPrismaBillingStore(db)),
       db.account.findFirst({
-        where: { userId, provider: "youtube" },
+        where: { userId, provider: YOUTUBE_OAUTH_PROVIDER },
         select: { providerAccountId: true },
       }),
       getDecryptedUserStreamKey(userId).catch(() => null),

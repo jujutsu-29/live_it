@@ -70,16 +70,16 @@ const structuredData = {
 const steps = [
   {
     number: "01",
-    title: "Upload prerecorded video",
+    title: "Record or upload your video",
     description:
-      "Upload an MP4, WEBM, or MOV file into your cloud video library with automatic thumbnail previews.",
+      "Record in the Browser Studio or upload an MP4, WEBM, or MOV file into your cloud video library with automatic thumbnail previews.",
     icon: Upload,
   },
   {
     number: "02",
-    title: "Connect YouTube channel or stream key",
+    title: "Connect YouTube & apply your brand",
     description:
-      "Add your YouTube stream key once. It stays encrypted and protected inside your creator workspace.",
+      "Connect your YouTube channel or add your encrypted stream key once, then layer your Brand Kit logo and live overlays.",
     icon: KeyRound,
   },
   {
@@ -170,18 +170,20 @@ export default function LandingPage() {
                   aria-hidden="true"
                   className="h-1.5 w-1.5 rounded-full bg-primary animate-live-pulse"
                 />
-                <span>PermaRelay Beta · Prerecorded-to-YouTube Cloud Streaming</span>
+                <span>PermaRelay · Always-On Cloud Broadcast Studio</span>
               </div>
 
               <h1 className="text-4xl font-semibold tracking-tight text-foreground sm:text-5xl md:text-6xl leading-[1.08]">
-                Stream prerecorded videos live.
-                <span className="block text-rose-400 mt-1">24/7 to YouTube from the cloud.</span>
+                Your 24/7 Cloud Broadcast Studio.
+                <span className="block text-rose-400 mt-1">
+                  Record, brand, schedule, and stay live — automatically.
+                </span>
               </h1>
 
               <p className="mx-auto mt-6 max-w-2xl text-base text-muted-foreground sm:text-lg text-pretty leading-relaxed">
-                Upload a prerecorded video, connect your YouTube channel or stream key, and schedule
-                or launch continuous 24/7 cloud broadcasts with PermaRelay — even when your computer
-                is turned off.
+                Record in your browser or upload from your library, apply custom Brand Kits and live
+                overlays, queue 24/7 looping playlists, and broadcast hands-free to YouTube Live —
+                with Twitch and multi-platform connectors rolling out next.
               </p>
 
               <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -223,7 +225,7 @@ export default function LandingPage() {
                     <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-zinc-700" />
                     <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-zinc-700" />
                     <span className="ml-2 truncate font-mono text-[11px] text-muted-foreground sm:ml-3">
-                      PermaRelay Beta · Cloud Broadcast Preview
+                      PermaRelay · Cloud Broadcast Studio
                     </span>
                   </div>
                   <div className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-primary/40 bg-primary/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-rose-400">
@@ -369,13 +371,13 @@ export default function LandingPage() {
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="max-w-xl">
               <p className="font-mono text-xs font-medium uppercase tracking-widest text-rose-400">
-                Beta Workflow
+                Studio Workflow
               </p>
               <h2
                 id="how-it-works-heading"
                 className="mt-2 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl"
               >
-                From prerecorded video to live YouTube channel in three steps
+                From recording or upload to an always-on channel in three steps
               </h2>
             </div>
 
@@ -478,11 +480,11 @@ export default function LandingPage() {
               id="beta-cta-heading"
               className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl text-balance"
             >
-              Launch your first 24/7 YouTube stream in the PermaRelay beta
+              Run your 24/7 channel from your PermaRelay Cloud Broadcast Studio
             </h2>
             <p className="mx-auto mt-4 max-w-xl text-base text-muted-foreground">
-              Create your free account, upload a prerecorded video, connect your YouTube stream key,
-              and run continuous cloud broadcasts without leaving your computer on.
+              Create your free account, record or upload a video, apply your Brand Kit and overlays,
+              and broadcast continuously to YouTube Live without leaving your computer on.
             </p>
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <Button asChild size="lg" className="w-full sm:w-auto px-8">

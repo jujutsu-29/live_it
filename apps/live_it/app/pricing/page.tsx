@@ -112,7 +112,7 @@ const faqs = [
   },
 ]
 
-function PricingContent() {
+function PricingContent({ isSignedIn }: { isSignedIn: boolean }) {
   const [currency, setCurrency] = useState<Currency>("INR")
   const singleTier = visibleTiers.length === 1
 
@@ -219,7 +219,17 @@ function PricingContent() {
                 className="w-full"
                 variant={tier.featured ? "default" : "outline"}
               >
-                <Link href={tier.href}>{tier.cta}</Link>
+                <Link
+                  href={
+                    isSignedIn
+                      ? tier.isPaid
+                        ? "/billing"
+                        : "/video-library"
+                      : tier.href
+                  }
+                >
+                  {tier.cta}
+                </Link>
               </Button>
             </div>
           )
@@ -256,14 +266,15 @@ function PricingContent() {
 
 export default function PricingPage() {
   const { data: session } = useSession()
+  const isSignedIn = Boolean(session?.user)
 
-  if (session?.user) {
+  if (isSignedIn) {
     return (
       <AppShell
         title="Plans & Pricing"
         description="Compare PermaRelay monthly cloud streaming plans in INR and USD."
       >
-        <PricingContent />
+        <PricingContent isSignedIn />
       </AppShell>
     )
   }
@@ -272,7 +283,7 @@ export default function PricingPage() {
     <div className="min-h-screen bg-background studio-glow flex flex-col">
       <Navigation />
       <main className="mx-auto max-w-6xl flex-1 px-4 py-14 sm:px-6 animate-fade-in">
-        <PricingContent />
+        <PricingContent isSignedIn={false} />
       </main>
       <footer className="border-t border-border bg-sidebar py-8">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 sm:flex-row sm:px-6">

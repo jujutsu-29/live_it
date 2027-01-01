@@ -41,5 +41,23 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "monthly",
       priority: 0.6,
     },
+    {
+      url: `${SITE_URL}/guides/stream-24-7-youtube-without-pc`,
+      lastModified,
+      changeFrequency: "monthly",
+      priority: 0.9,
+    },
+    {
+      url: `${SITE_URL}/vs/upstream-alternative`,
+      lastModified,
+      changeFrequency: "monthly",
+      priority: 0.8,
+    },
+    {
+      url: `${SITE_URL}/vs/gyre-alternative`,
+      lastModified,
+      changeFrequency: "monthly",
+      priority: 0.8,
+    },
   ]
 }

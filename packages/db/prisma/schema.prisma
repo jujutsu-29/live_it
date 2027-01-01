@@ -505,3 +505,33 @@ model WebinarAttendance {
   @@index([webinarId, joinedAt])
   @@index([registrationId])
 }
+
+model ChannelQuotaUsage {
+  id              String    @id @default(cuid())
+  quotaKey        String    @unique
+  keyType         String
+  freeMinutesUsed Float     @default(0)
+  paidMinutesUsed Float     @default(0)
+  estimatedGbUsed Float     @default(0)
+  lastUserId      String?
+  lastStreamedAt  DateTime?
+  lastNotifiedAt  DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([keyType, updatedAt])
+  @@index([lastUserId])
+  @@map("channel_quota_usage")
+}
+
+model MonthlyTransferUsage {
+  id              String    @id @default(cuid())
+  monthKey        String    @unique
+  estimatedGbUsed Float     @default(0)
+  alertSent80At   DateTime?
+  alertSent100At  DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@map("monthly_transfer_usage")
+}

@@ -57,6 +57,12 @@ const {
   verifyStripeWebhookSignature,
 } = await import("../billing-contract.ts")
 
+const {
+  buildSharePageReminderEmailContent,
+  escapeHtml,
+  sendSharePageReminderEmail,
+} = await import("../reminder-email.ts")
+
 test("plan entitlements scale monotonically across Free, Creator, and Pro Studio", () => {
   const plans = listPlans()
   assert.deepEqual(
@@ -321,4 +327,114 @@ test("syncSubscriptionPlanEvent handles upgrade, idempotency, and downgrade clea
   assert.equal(cancel.previousPlanId, "pro_studio")
   assert.equal(cancel.nextPlanId, "free")
   assert.equal(store.subscriptions.get("user_abc")?.planId, "free")
+})
+
+test("sendSharePageReminderEmail returns unconfigured result cleanly when RESEND_API_KEY is unset", async () => {
+  let called = false
+  const result = await sendSharePageReminderEmail(
+    {
+      to: "viewer@example.com",
+      title: "Studio Launch",
+      scheduledAt: "2026-07-01T18:00:00.000Z",
+      durationMinutes: 60,
+      watchUrl: "https://permarelay.co.in/watch/studio-launch",
+      icsUrl: "https://permarelay.co.in/api/share-pages/studio-launch/ics",
+    },
+    {
+      env: {},
+      fetchImpl: async () => {
+        called = true
+        throw new Error("should not call fetch")
+      },
+    },
+  )
+
+  assert.equal(called, false)
+  assert.equal(result.sent, false)
+  assert.equal(result.provider, "unconfigured")
+  assert.ok(result.reason?.includes("RESEND_API_KEY"))
+})
+
+test("sendSharePageReminderEmail posts escaped HTML and plain-text payload to Resend", async () => {
+  let capturedUrl = ""
+  let capturedInit = null
+
+  const result = await sendSharePageReminderEmail(
+    {
+      to: "viewer@example.com",
+      title: `<script>alert("xss")</script> & Live`,
+      scheduledAt: "2026-07-01T18:00:00.000Z",
+      durationMinutes: 45,
+      watchUrl: `https://permarelay.co.in/watch/launch?ref=a&b=c`,
+      icsUrl: `https://permarelay.co.in/api/share-pages/launch/ics?x=1&y=2`,
+    },
+    {
+      env: {
+        RESEND_API_KEY: "re_test_key",
+        RESEND_FROM_EMAIL: "Live Studio <alerts@example.com>",
+      },
+      fetchImpl: async (url, init) => {
+        capturedUrl = String(url)
+        capturedInit = init
+        return new Response(JSON.stringify({ id: "email_123" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      },
+    },
+  )
+
+  assert.equal(result.sent, true)
+  assert.equal(result.provider, "resend")
+  assert.equal(result.messageId, "email_123")
+  assert.equal(capturedUrl, "https://api.resend.com/emails")
+  assert.equal(capturedInit.method, "POST")
+  assert.equal(capturedInit.headers.Authorization, "Bearer re_test_key")
+
+  const body = JSON.parse(capturedInit.body)
+  assert.equal(body.from, "Live Studio <alerts@example.com>")
+  assert.deepEqual(body.to, ["viewer@example.com"])
+  assert.ok(body.text.includes("https://permarelay.co.in/watch/launch?ref=a&b=c"))
+  assert.ok(body.text.includes("https://permarelay.co.in/api/share-pages/launch/ics?x=1&y=2"))
+  assert.ok(!body.html.includes("<script>"))
+  assert.ok(body.html.includes("&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt; &amp; Live"))
+  assert.ok(body.html.includes("https://permarelay.co.in/watch/launch?ref=a&amp;b=c"))
+  assert.ok(body.html.includes("https://permarelay.co.in/api/share-pages/launch/ics?x=1&amp;y=2"))
+})
+
+test("buildSharePageReminderEmailContent escapes single quotes and handles default sender", async () => {
+  assert.equal(escapeHtml(`a'b"c<d>e&f`), "a&#39;b&quot;c&lt;d&gt;e&amp;f")
+
+  const content = buildSharePageReminderEmailContent({
+    to: "viewer@example.com",
+    title: "Creator's Live Q&A",
+    scheduledAt: "2026-07-01T18:00:00.000Z",
+    durationMinutes: 30,
+    watchUrl: "https://permarelay.co.in/watch/qa",
+    icsUrl: "https://permarelay.co.in/api/share-pages/qa/ics",
+  })
+  assert.ok(content.html.includes("Creator&#39;s Live Q&amp;A"))
+
+  let sentFrom = ""
+  const res = await sendSharePageReminderEmail(
+    {
+      to: "viewer@example.com",
+      title: "Default From Test",
+      scheduledAt: "2026-07-01T18:00:00.000Z",
+      durationMinutes: 30,
+      watchUrl: "https://permarelay.co.in/watch/default",
+      icsUrl: "https://permarelay.co.in/api/share-pages/default/ics",
+    },
+    {
+      env: { RESEND_API_KEY: "re_test_key" },
+      fetchImpl: async (_url, init) => {
+        sentFrom = JSON.parse(init.body).from
+        return new Response("bad gateway", { status: 502 })
+      },
+    },
+  )
+  assert.equal(sentFrom, "PermaRelay <noreply@permarelay.co.in>")
+  assert.equal(res.sent, false)
+  assert.equal(res.provider, "resend")
+  assert.equal(res.reason, "Email provider returned HTTP 502.")
 })

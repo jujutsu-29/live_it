@@ -175,7 +175,7 @@ export default function LandingPage() {
 
               <h1 className="text-4xl font-semibold tracking-tight text-foreground sm:text-5xl md:text-6xl leading-[1.08]">
                 Stream prerecorded videos live.
-                <span className="block text-primary mt-1">24/7 to YouTube from the cloud.</span>
+                <span className="block text-rose-400 mt-1">24/7 to YouTube from the cloud.</span>
               </h1>
 
               <p className="mx-auto mt-6 max-w-2xl text-base text-muted-foreground sm:text-lg text-pretty leading-relaxed">
@@ -226,7 +226,7 @@ export default function LandingPage() {
                       PermaRelay Beta · Cloud Broadcast Preview
                     </span>
                   </div>
-                  <div className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-primary/40 bg-primary/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-primary">
+                  <div className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-primary/40 bg-primary/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-rose-400">
                     <span className="h-1.5 w-1.5 rounded-full bg-primary animate-live-pulse" />
                     ON AIR
                   </div>
@@ -270,7 +270,7 @@ export default function LandingPage() {
                       <div className="relative aspect-video overflow-hidden rounded-xl border border-primary/30 bg-zinc-950 p-4 flex flex-col justify-between">
                         <div className="absolute inset-0 studio-grid opacity-50" />
                         <div className="relative flex items-center justify-between">
-                          <span className="inline-flex items-center gap-1.5 rounded-md bg-primary/20 border border-primary/40 px-2 py-0.5 font-mono text-[10px] font-semibold text-primary">
+                          <span className="inline-flex items-center gap-1.5 rounded-md bg-primary/20 border border-primary/40 px-2 py-0.5 font-mono text-[10px] font-semibold text-rose-400">
                             <span className="h-1.5 w-1.5 rounded-full bg-primary animate-live-pulse" />
                             LIVE · LOOP
                           </span>
@@ -301,7 +301,7 @@ export default function LandingPage() {
                             <span className="text-xs font-semibold text-foreground truncate">
                               Lo-Fi Rain Loop (4h)
                             </span>
-                            <span className="font-mono text-[10px] text-primary">LIVE</span>
+                            <span className="font-mono text-[10px] text-rose-400">LIVE</span>
                           </div>
                           <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
                             <div className="h-full w-3/4 rounded-full bg-primary" />
@@ -368,7 +368,7 @@ export default function LandingPage() {
         >
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="max-w-xl">
-              <p className="font-mono text-xs font-medium uppercase tracking-widest text-primary">
+              <p className="font-mono text-xs font-medium uppercase tracking-widest text-rose-400">
                 Beta Workflow
               </p>
               <h2
@@ -415,7 +415,7 @@ export default function LandingPage() {
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div className="max-w-2xl">
-                <p className="font-mono text-xs font-medium uppercase tracking-widest text-primary">
+                <p className="font-mono text-xs font-medium uppercase tracking-widest text-rose-400">
                   What PermaRelay Offers
                 </p>
                 <h2
@@ -527,6 +527,12 @@ export default function LandingPage() {
             </Link>
             <Link href="/pricing" className="hover:text-foreground transition-colors">
               Pricing
+            </Link>
+            <Link
+              href="/guides/stream-24-7-youtube-without-pc"
+              className="hover:text-foreground transition-colors"
+            >
+              Guides
             </Link>
             <Link href="/privacy" className="hover:text-foreground transition-colors">
               Privacy Policy

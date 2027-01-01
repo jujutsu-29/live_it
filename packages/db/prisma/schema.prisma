@@ -28,6 +28,7 @@ model User {
   playlists     Playlist[]
   streamDestinations StreamDestination[]
   overlayPresets OverlayPreset[]
+  sharePages    SharePage[]
   streamKey     String?      @unique
   youtubeUserName String?   
 }
@@ -233,4 +234,39 @@ model OverlayPreset {
 
   @@index([userId])
   @@map("overlay_presets")
+}
+
+model SharePage {
+  id              String           @id @default(cuid())
+  userId          String
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  slug            String           @unique
+  title           String
+  description     String?
+  scheduledAt     DateTime         @db.Timestamptz(3)
+  durationMinutes Int              @default(60)
+  isPublished     Boolean          @default(true)
+  hideBranding    Boolean          @default(false)
+  streamUrl       String?
+  viewCount       Int              @default(0)
+  reminders       StreamReminder[]
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([userId])
+  @@index([isPublished, scheduledAt])
+  @@map("share_pages")
+}
+
+model StreamReminder {
+  id          String    @id @default(cuid())
+  sharePageId String
+  sharePage   SharePage @relation(fields: [sharePageId], references: [id], onDelete: Cascade)
+  email       String
+  notifiedAt  DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now())
+
+  @@unique([sharePageId, email])
+  @@index([sharePageId])
+  @@map("stream_reminders")
 }

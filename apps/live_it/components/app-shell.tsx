@@ -5,6 +5,8 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { signOut, useSession } from "next-auth/react"
 import {
+  Activity,
+  BarChart3,
   CalendarClock,
   Cast,
   Film,
@@ -15,6 +17,7 @@ import {
   Link2,
   ListVideo,
   LogOut,
+  Megaphone,
   Menu,
   MessageSquare,
   PanelLeft,
@@ -64,6 +67,9 @@ const allWorkspaceNav: NavItem[] = [
   { name: "Recordings", href: "/recordings", icon: Film, feature: "recordings" },
   { name: "Unified Chat", href: "/chat", icon: MessageSquare, feature: "unifiedChat" },
   { name: "Brand & Overlays", href: "/overlays", icon: Layers, feature: "overlays" },
+  { name: "Stream Health", href: "/health", icon: Activity, feature: "streamHealth" },
+  { name: "Growth Toolkit", href: "/growth", icon: Megaphone, feature: "creatorGrowth" },
+  { name: "Analytics", href: "/analytics", icon: BarChart3, feature: "audienceAnalytics" },
   { name: "Schedule", href: "/schedule", icon: CalendarClock, feature: "schedule" },
   { name: "Studio", href: "/studio", icon: Radio, feature: "studio" },
   { name: "YouTube Links", href: "/youtube-links", icon: Link2, feature: "youtubeLinks" },

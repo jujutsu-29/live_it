@@ -11,6 +11,7 @@ import { playlistRouter } from "./playlist.js";
 import { ingestRouter } from "./ingest.js";
 import { multistreamRouter } from "./multistream.js";
 import { recorderRouter } from "./recorder.js";
+import { telemetryRouter } from "./telemetry/router.js";
 import {
   WorkerRegistry,
   PlacementEngine,
@@ -84,6 +85,7 @@ app.use(playlistRouter);
 app.use(ingestRouter);
 app.use(multistreamRouter);
 app.use(recorderRouter);
+app.use(telemetryRouter);
 
 const workerId = process.env.WORKER_ID || `worker-${process.pid}`;
 const clusterRegistry = new WorkerRegistry();

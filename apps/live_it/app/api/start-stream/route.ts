@@ -10,15 +10,28 @@ import {
   createPrismaChannelQuotaStore,
 } from "@/lib/channel-quotas"
 import { assertStreamStartQuota } from "@/lib/quotas"
-import { getDecryptedUserStreamKey } from "@/lib/stream-key"
+import { decrypt, encrypt, getDecryptedUserStreamKey } from "@/lib/stream-key"
 import { callWorker } from "@/lib/worker-client"
-import { YOUTUBE_OAUTH_PROVIDER } from "@/lib/youtube"
+import {
+  YOUTUBE_OAUTH_PROVIDER,
+  YouTubeApiError,
+  createAndBindYouTubeBroadcast,
+  isYouTubePrivacyStatus,
+  refreshYouTubeAccessToken,
+  type YouTubeBroadcastInfo,
+  type YouTubePrivacyStatus,
+} from "@/lib/youtube"
 import type { OverlayPresetDelegate } from "@/lib/overlays/types"
+
+const TOKEN_REFRESH_SKEW_SECONDS = 120
 
 interface StartStreamBody {
   id?: string
   videoId?: string
   overlayPresetId?: string
+  broadcastTitle?: string
+  privacyStatus?: YouTubePrivacyStatus
+  createBroadcast?: boolean
 }
 
 export async function POST(request: NextRequest) {
@@ -113,7 +126,13 @@ export async function POST(request: NextRequest) {
       resolveEffectiveUserQuotas(userId, createPrismaBillingStore(db)),
       db.account.findFirst({
         where: { userId, provider: YOUTUBE_OAUTH_PROVIDER },
-        select: { providerAccountId: true },
+        select: {
+          id: true,
+          providerAccountId: true,
+          access_token: true,
+          refresh_token: true,
+          expires_at: true,
+        },
       }),
     ])
 
@@ -159,6 +178,84 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const hasRequestedPrivacy = body.privacyStatus !== undefined
+    if (hasRequestedPrivacy && !isYouTubePrivacyStatus(body.privacyStatus)) {
+      return NextResponse.json(
+        { error: "Invalid YouTube privacy status. Must be public, unlisted, or private." },
+        { status: 400 },
+      )
+    }
+
+    const shouldCreateBroadcast = Boolean(
+      youtubeAccount?.access_token && (hasRequestedPrivacy || body.createBroadcast === true),
+    )
+
+    let youtubeBroadcast: Pick<
+      YouTubeBroadcastInfo,
+      "broadcastId" | "watchUrl" | "privacyStatus"
+    > | null = null
+
+    if (shouldCreateBroadcast && youtubeAccount?.access_token) {
+      const targetPrivacy: YouTubePrivacyStatus = isYouTubePrivacyStatus(body.privacyStatus)
+        ? body.privacyStatus
+        : "unlisted"
+      const broadcastTitle =
+        typeof body.broadcastTitle === "string" && body.broadcastTitle.trim()
+          ? body.broadcastTitle.trim()
+          : video.title
+
+      try {
+        let accessToken = await decrypt(youtubeAccount.access_token)
+        const nowSeconds = Math.floor(Date.now() / 1000)
+        const isExpiring =
+          typeof youtubeAccount.expires_at === "number" &&
+          youtubeAccount.expires_at <= nowSeconds + TOKEN_REFRESH_SKEW_SECONDS
+
+        if (isExpiring && youtubeAccount.refresh_token) {
+          const decryptedRefreshToken = await decrypt(youtubeAccount.refresh_token)
+          const refreshed = await refreshYouTubeAccessToken(decryptedRefreshToken)
+          accessToken = refreshed.access_token
+
+          const encryptedAccessToken = await encrypt(refreshed.access_token)
+          const encryptedRefreshToken = refreshed.refresh_token
+            ? await encrypt(refreshed.refresh_token)
+            : undefined
+          const newExpiresAt =
+            typeof refreshed.expires_in === "number"
+              ? Math.floor(Date.now() / 1000) + Math.floor(refreshed.expires_in)
+              : null
+
+          await db.account.update({
+            where: { id: youtubeAccount.id },
+            data: {
+              access_token: encryptedAccessToken,
+              ...(encryptedRefreshToken ? { refresh_token: encryptedRefreshToken } : {}),
+              expires_at: newExpiresAt,
+            },
+          })
+        }
+
+        const created = await createAndBindYouTubeBroadcast({
+          accessToken,
+          title: broadcastTitle,
+          privacyStatus: targetPrivacy,
+        })
+
+        youtubeBroadcast = {
+          broadcastId: created.broadcastId,
+          watchUrl: created.watchUrl,
+          privacyStatus: created.privacyStatus,
+        }
+      } catch (err) {
+        if (err instanceof YouTubeApiError) {
+          const status =
+            err.code === "live_not_enabled" || err.code === "access_denied" ? 403 : 400
+          return NextResponse.json({ error: err.message, code: err.code }, { status })
+        }
+        throw err
+      }
+    }
+
     const workerRes = await callWorker("/start-stream", {
       id: video.id,
       userId,
@@ -180,6 +277,7 @@ export async function POST(request: NextRequest) {
         status: "streaming",
         startedAt: new Date().toISOString(),
         message: "Broadcast queued successfully",
+        ...(youtubeBroadcast ? { youtubeBroadcast } : {}),
       },
       { status: 202 },
     )

@@ -43,7 +43,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { useToast } from "@/hooks/use-toast"
 import { fetchVideos } from "@/lib/actions/videos"
-import { hasOwnStreamKey } from "@/lib/actions/user"
+import { getOwnStreamSettings } from "@/lib/actions/user"
 import { features } from "@/lib/features"
 import { cn } from "@/lib/utils"
 
@@ -139,6 +139,8 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
   const [filterStatus, setFilterStatus] = useState<FilterStatus>("all")
   const [viewMode, setViewMode] = useState<ViewMode>("grid")
   const [streamKey, setStreamKey] = useState(false)
+  const [youtubeConnected, setYoutubeConnected] = useState(false)
+  const [youtubePrivacy, setYoutubePrivacy] = useState<"" | "public" | "unlisted" | "private">("")
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false)
   const [isKeyLoading, setIsKeyLoading] = useState(true)
   const [isVideosLoading, setIsVideosLoading] = useState(true)
@@ -197,13 +199,15 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
 
     const loadKey = async () => {
       try {
-        const res = await hasOwnStreamKey()
+        const res = await getOwnStreamSettings()
         if (!cancelled) {
-          setStreamKey(res)
+          setStreamKey(res.hasKey)
+          setYoutubeConnected(res.youtubeConnected)
         }
       } catch {
         if (!cancelled) {
           setStreamKey(false)
+          setYoutubeConnected(false)
         }
       } finally {
         if (!cancelled) {
@@ -361,6 +365,9 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
         ...(features.overlays && selectedOverlayPresetId
           ? { overlayPresetId: selectedOverlayPresetId }
           : {}),
+        ...(youtubeConnected && youtubePrivacy
+          ? { privacyStatus: youtubePrivacy, broadcastTitle: video.title }
+          : {}),
       })
 
       if (!data || data.error) throw new Error(data?.error || "Failed to start stream")
@@ -369,7 +376,9 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
       setVideos(await fetchVideos(userId!))
       toast({
         title: "Broadcast Queued",
-        description: `"${video.title}" is queued for YouTube.`,
+        description: data.youtubeBroadcast?.watchUrl
+          ? `"${video.title}" is queued (${data.youtubeBroadcast.privacyStatus}).`
+          : `"${video.title}" is queued for YouTube.`,
       })
     } catch (error) {
       const message =
@@ -653,6 +662,36 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                   )
                 })}
               </div>
+
+              {/* YouTube Privacy Selector (when OAuth channel is connected) */}
+              {youtubeConnected && (
+                <div className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1">
+                  <Radio className="h-3.5 w-3.5 shrink-0 text-primary" />
+                  <select
+                    aria-label="YouTube Privacy"
+                    value={youtubePrivacy}
+                    onChange={(e) =>
+                      setYoutubePrivacy(
+                        e.target.value as "" | "public" | "unlisted" | "private",
+                      )
+                    }
+                    className="bg-transparent text-xs font-medium text-foreground focus:outline-none"
+                  >
+                    <option value="" className="bg-zinc-950 text-zinc-200">
+                      Auto (YouTube Studio)
+                    </option>
+                    <option value="public" className="bg-zinc-950 text-zinc-200">
+                      Public
+                    </option>
+                    <option value="unlisted" className="bg-zinc-950 text-zinc-200">
+                      Unlisted
+                    </option>
+                    <option value="private" className="bg-zinc-950 text-zinc-200">
+                      Private
+                    </option>
+                  </select>
+                </div>
+              )}
 
               {/* Brand Kit Overlay Selector (staging) */}
               {features.overlays && overlayPresets.length > 0 && (

@@ -493,7 +493,12 @@ function ProfileContent() {
                 )}
 
                 {/* Collapsible Manual Stream Key (Advanced) */}
-                <div className="rounded-lg border border-border bg-background/40">
+                {!isLoadingKey && profile.youtubeConnected ? (
+                  <p className="text-xs text-muted-foreground">
+                    Disconnect above if you ever need to enter a manual RTMP key.
+                  </p>
+                ) : !isLoadingKey ? (
+                  <div className="rounded-lg border border-border bg-background/40">
                   <button
                     type="button"
                     onClick={() => setManualOpen((prev) => !prev)}
@@ -578,7 +583,7 @@ function ProfileContent() {
                             type="button"
                             size="sm"
                             onClick={() => void handleSaveManualKey()}
-                            disabled={isSaving || isLoadingKey}
+                            disabled={isSaving || isLoadingKey || profile.streamKey.trim().length === 0}
                             className="h-8"
                           >
                             <Save className="mr-1.5 h-3.5 w-3.5" />
@@ -588,7 +593,8 @@ function ProfileContent() {
                       )}
                     </div>
                   )}
-                </div>
+                  </div>
+                ) : null}
               </CardContent>
             </Card>
 

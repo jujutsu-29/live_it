@@ -189,6 +189,40 @@ export default function DestinationsPage() {
     void loadDestinations()
   }, [loadDestinations])
 
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const params = new URLSearchParams(window.location.search)
+    const twitchStatus = params.get("twitch")
+    const twitchError = params.get("twitch_error")
+    if (!twitchStatus && !twitchError) return
+
+    if (twitchStatus === "connected") {
+      toast({
+        title: "Twitch channel connected",
+        description: "Your Twitch RTMP stream key has been encrypted and enabled for multistreaming.",
+      })
+    } else if (twitchError) {
+      const errorMessages: Record<string, string> = {
+        not_configured: "Twitch OAuth is not configured on this server yet.",
+        access_denied: "Twitch authorization was cancelled before completing.",
+        no_channel: "No Twitch channel was found on that account.",
+        stream_key_failed: "Connected to Twitch, but failed to retrieve your RTMP stream key.",
+        oauth_failed: "Could not complete Twitch sign-in. Please try again.",
+      }
+      toast({
+        title: "Twitch connection failed",
+        description: errorMessages[twitchError] ?? errorMessages.oauth_failed,
+        variant: "destructive",
+      })
+    }
+
+    params.delete("twitch")
+    params.delete("twitch_error")
+    const nextSearch = params.toString()
+    const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`
+    window.history.replaceState({}, "", nextUrl)
+  }, [toast])
+
   function handlePlatformChange(next: DestinationPlatform) {
     setPlatform(next)
     const meta = PLATFORM_MAP.get(next)
@@ -315,6 +349,34 @@ export default function DestinationsPage() {
         }
       >
         <div className="space-y-6">
+          {/* 1-Click Twitch Channel Connect */}
+          <Card className="border-purple-500/30 bg-purple-500/5">
+            <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-purple-500/30 bg-purple-500/15 text-purple-400">
+                  <Tv className="h-5 w-5" />
+                </div>
+                <div className="space-y-0.5">
+                  <p className="text-sm font-semibold text-foreground">
+                    1-Click Twitch Channel Connect
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Sign in with Twitch to automatically import and AES-256-GCM encrypt your RTMP stream key.
+                  </p>
+                </div>
+              </div>
+              <Button
+                asChild
+                className="shrink-0 gap-2 bg-purple-600 text-white hover:bg-purple-500"
+              >
+                <a href="/api/oauth/twitch/connect">
+                  <Zap className="h-4 w-4" />
+                  Connect Twitch Channel
+                </a>
+              </Button>
+            </CardContent>
+          </Card>
+
           {/* Multistream Status Banner */}
           <div className="grid gap-4 sm:grid-cols-3">
             <Card className="border-border bg-card">

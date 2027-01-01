@@ -36,10 +36,29 @@ export interface YouTubeChannelInfo {
   handle: string
 }
 
+export type YouTubePrivacyStatus = "public" | "unlisted" | "private"
+
+const YOUTUBE_PRIVACY_STATUSES: ReadonlySet<string> = new Set([
+  "public",
+  "unlisted",
+  "private",
+])
+
+export function isYouTubePrivacyStatus(value: unknown): value is YouTubePrivacyStatus {
+  return typeof value === "string" && YOUTUBE_PRIVACY_STATUSES.has(value)
+}
+
 export interface YouTubeStreamInfo {
   streamId: string
   streamKey: string
   ingestionAddress: string
+}
+
+export interface YouTubeBroadcastInfo {
+  broadcastId: string
+  watchUrl: string
+  privacyStatus: YouTubePrivacyStatus
+  streamId: string
 }
 
 function getGoogleOAuthConfig() {
@@ -132,6 +151,47 @@ export async function exchangeYouTubeCode({
     throw new YouTubeApiError(
       "oauth_failed",
       data?.error_description || data?.error || "Failed to exchange authorization code for tokens.",
+    )
+  }
+
+  return data
+}
+
+export async function refreshYouTubeAccessToken(
+  refreshToken: string,
+): Promise<YouTubeTokenResponse> {
+  const { clientId, clientSecret } = getGoogleOAuthConfig()
+
+  const body = new URLSearchParams({
+    refresh_token: refreshToken,
+    client_id: clientId,
+    client_secret: clientSecret,
+    grant_type: "refresh_token",
+  })
+
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: body.toString(),
+    cache: "no-store",
+  })
+
+  const data = (await response.json().catch(() => null)) as
+    | (YouTubeTokenResponse & { error?: string; error_description?: string })
+    | null
+
+  if (!response.ok || !data?.access_token) {
+    console.error("[YouTube oauth2/token refresh]", {
+      status: response.status,
+      error: data?.error,
+      errorDescription: data?.error_description,
+      hasAccessToken: Boolean(data?.access_token),
+    })
+    throw new YouTubeApiError(
+      "oauth_failed",
+      data?.error_description ||
+        data?.error ||
+        "Failed to refresh YouTube access token. Please reconnect your YouTube account.",
     )
   }
 
@@ -397,4 +457,120 @@ export async function fetchOrCreateReusableStreamKey(
   }
 
   return createdInfo
+}
+
+export async function createAndBindYouTubeBroadcast({
+  accessToken,
+  title,
+  privacyStatus,
+  streamId,
+}: {
+  accessToken: string
+  title: string
+  privacyStatus: YouTubePrivacyStatus
+  streamId?: string
+}): Promise<YouTubeBroadcastInfo> {
+  const normalizedTitle = title.trim().slice(0, 100) || "Live Stream"
+  const resolvedStreamId =
+    streamId?.trim() || (await fetchOrCreateReusableStreamKey(accessToken)).streamId
+
+  const insertResponse = await fetch(
+    "https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        snippet: {
+          title: normalizedTitle,
+          scheduledStartTime: new Date().toISOString(),
+        },
+        status: {
+          privacyStatus,
+        },
+        contentDetails: {
+          enableAutoStart: true,
+          enableAutoStop: true,
+        },
+      }),
+      cache: "no-store",
+    },
+  )
+
+  const insertData = (await insertResponse.json().catch(() => null)) as
+    | ({ id?: string } & GoogleApiErrorPayload)
+    | null
+
+  if (!insertResponse.ok) {
+    console.error("[YouTube liveBroadcasts.insert]", {
+      status: insertResponse.status,
+      error: summarizeGoogleError(insertData),
+    })
+    if (isLiveStreamingNotEnabled(insertResponse.status, insertData)) {
+      throw new YouTubeApiError(
+        "live_not_enabled",
+        "Live streaming is not enabled on this YouTube channel.",
+      )
+    }
+    throw new YouTubeApiError(
+      "stream_key_failed",
+      insertData?.error?.message || "Failed to create YouTube live broadcast.",
+    )
+  }
+
+  const broadcastId = insertData?.id?.trim()
+  if (!broadcastId) {
+    console.error("[YouTube liveBroadcasts.insert] missing id", {
+      status: insertResponse.status,
+      hasBroadcastId: false,
+    })
+    throw new YouTubeApiError(
+      "stream_key_failed",
+      "YouTube created a live broadcast but did not return a broadcast ID.",
+    )
+  }
+
+  const bindUrl = `https://www.googleapis.com/youtube/v3/liveBroadcasts/bind?id=${encodeURIComponent(
+    broadcastId,
+  )}&part=id,contentDetails&streamId=${encodeURIComponent(resolvedStreamId)}`
+
+  const bindResponse = await fetch(bindUrl, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      Accept: "application/json",
+    },
+    cache: "no-store",
+  })
+
+  const bindData = (await bindResponse.json().catch(() => null)) as
+    | ({ id?: string } & GoogleApiErrorPayload)
+    | null
+
+  if (!bindResponse.ok) {
+    console.error("[YouTube liveBroadcasts.bind]", {
+      status: bindResponse.status,
+      error: summarizeGoogleError(bindData),
+    })
+    if (isLiveStreamingNotEnabled(bindResponse.status, bindData)) {
+      throw new YouTubeApiError(
+        "live_not_enabled",
+        "Live streaming is not enabled on this YouTube channel.",
+      )
+    }
+    throw new YouTubeApiError(
+      "stream_key_failed",
+      bindData?.error?.message || "Failed to bind YouTube live broadcast to stream.",
+    )
+  }
+
+  return {
+    broadcastId,
+    watchUrl: `https://youtube.com/watch?v=${broadcastId}`,
+    privacyStatus,
+    streamId: resolvedStreamId,
+  }
 }

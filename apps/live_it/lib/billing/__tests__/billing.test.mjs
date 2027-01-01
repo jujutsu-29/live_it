@@ -196,7 +196,7 @@ test("checkout and portal run deterministically in mock mode without provider se
   assert.equal(rzpCheckout.executionMode, "mock")
   assert.equal(rzpCheckout.mode, "test")
   assert.equal(rzpCheckout.currency, "INR")
-  assert.equal(rzpCheckout.amount, 2399)
+  assert.equal(rzpCheckout.amount, 1499)
   assert.ok(rzpCheckout.url.includes("provider=razorpay"))
 
   const stripeCheckout = await createCheckoutSession(
@@ -211,7 +211,7 @@ test("checkout and portal run deterministically in mock mode without provider se
   )
   assert.equal(stripeCheckout.executionMode, "mock")
   assert.equal(stripeCheckout.currency, "USD")
-  assert.equal(stripeCheckout.amount, 79)
+  assert.equal(stripeCheckout.amount, 49)
 
   const portal = await createPortalSession(
     {

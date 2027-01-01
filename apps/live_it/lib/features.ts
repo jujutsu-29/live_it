@@ -11,7 +11,7 @@ export const features = {
   videoDownload: isStaging,
   notifications: isStaging,
   reducedMotion: isStaging,
-  paidPlans: isStaging,
+  paidPlans: true,
   playlists: true,
   obsRelay: isStaging,
   destinations: isStaging,

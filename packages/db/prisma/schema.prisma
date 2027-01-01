@@ -32,6 +32,7 @@ model User {
   subscription  Subscription?
   videoTranscripts VideoTranscript[]
   highlightClips   HighlightClip[]
+  privateWebinars  PrivateWebinar[]
   streamKey     String?      @unique
   youtubeUserName String?   
 }
@@ -438,4 +439,69 @@ model WorkspaceAuditLog {
 
   @@index([workspaceId, createdAt])
   @@map("workspace_audit_logs")
+}
+
+model PrivateWebinar {
+  id                      String                @id @default(cuid())
+  organizerId             String
+  slug                    String                @unique
+  title                   String
+  description             String?
+  visibility              String                @default("invite_only")
+  status                  String                @default("scheduled")
+  scheduledAt             DateTime
+  durationMinutes         Int                   @default(60)
+  timezone                String                @default("UTC")
+  inviteExpiresAt         DateTime
+  remindersEnabledDefault Boolean               @default(true)
+  retentionDays           Int                   @default(90)
+  privatePlaybackUrl      String?
+  canceledAt              DateTime?
+  cancellationReason      String?
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+  organizer               User                  @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  registrations           WebinarRegistration[]
+  attendance              WebinarAttendance[]
+
+  @@index([organizerId, scheduledAt])
+}
+
+model WebinarRegistration {
+  id                      String              @id @default(cuid())
+  webinarId               String
+  email                   String
+  name                    String?
+  status                  String              @default("registered")
+  remindersEnabled        Boolean             @default(true)
+  inviteTokenHash         String
+  activeTokenFingerprint  String?
+  boundSessionFingerprint String?
+  inviteExpiresAt         DateTime
+  revokedAt               DateTime?
+  createdAt               DateTime            @default(now())
+  updatedAt               DateTime            @updatedAt
+  webinar                 PrivateWebinar      @relation(fields: [webinarId], references: [id], onDelete: Cascade)
+  attendance              WebinarAttendance[]
+
+  @@unique([webinarId, email])
+  @@index([webinarId, status])
+}
+
+model WebinarAttendance {
+  id                 String              @id @default(cuid())
+  webinarId          String
+  registrationId     String
+  email              String
+  name               String?
+  joinedAt           DateTime            @default(now())
+  leftAt             DateTime?
+  durationMinutes    Int                 @default(0)
+  sessionFingerprint String
+  createdAt          DateTime            @default(now())
+  webinar            PrivateWebinar      @relation(fields: [webinarId], references: [id], onDelete: Cascade)
+  registration       WebinarRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+
+  @@index([webinarId, joinedAt])
+  @@index([registrationId])
 }

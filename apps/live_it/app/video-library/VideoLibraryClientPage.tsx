@@ -25,6 +25,7 @@ import {
 import { AppShell } from "@/components/app-shell"
 import { AuthGuard } from "@/components/auth-guard"
 import { VideoUploadDialog } from "@/components/video-upload-dialog"
+import { VideoPreviewDialog } from "@/components/video-preview-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -144,6 +145,7 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
   const [failedThumbnails, setFailedThumbnails] = useState<Record<string, boolean>>({})
   const [deleteTarget, setDeleteTarget] = useState<UploadedVideo | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [previewTarget, setPreviewTarget] = useState<UploadedVideo | null>(null)
   const [loadingStreamId, setLoadingStreamId] = useState<string | null>(null)
   const [liveStreams, setLiveStreams] = useState<
     Record<
@@ -732,7 +734,7 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                     style={{ animationDelay: `${Math.min(index * 40, 240)}ms` }}
                   >
                     {/* 16:9 Thumbnail Frame */}
-                    <div className="relative aspect-video overflow-hidden bg-zinc-950">
+                    <div role="button" tabIndex={0} aria-label={`Preview ${video.title}`} onClick={() => setPreviewTarget(video)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPreviewTarget(video) } }} className="relative aspect-video cursor-pointer overflow-hidden bg-zinc-950">
                       {thumbSrc ? (
                         <img
                           src={thumbSrc}
@@ -869,7 +871,7 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                     )}
                   >
                     <div className="flex min-w-0 items-center gap-3.5">
-                      <div className="relative h-14 w-24 shrink-0 overflow-hidden rounded-md border border-border bg-zinc-950">
+                      <div role="button" tabIndex={0} aria-label={`Preview ${video.title}`} onClick={() => setPreviewTarget(video)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPreviewTarget(video) } }} className="relative h-14 w-24 shrink-0 cursor-pointer overflow-hidden rounded-md border border-border bg-zinc-950">
                         {thumbSrc ? (
                           <img
                             src={thumbSrc}
@@ -978,6 +980,8 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
           onUploadSuccess={handleUploadSuccess}
           userId={userId || ""}
         />
+
+        <VideoPreviewDialog video={previewTarget} onOpenChange={(open) => !open && setPreviewTarget(null)} />
 
         {/* Delete Confirmation Dialog */}
         <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>

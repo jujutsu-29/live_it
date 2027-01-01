@@ -1,0 +1,125 @@
+import { NextResponse } from "next/server";
+import { db } from "@liveit/db";
+import { z } from "zod";
+import { auth } from "@/lib/auth";
+import { encrypt } from "@/lib/stream-key";
+
+export const dynamic = "force-dynamic";
+
+const PLATFORMS = ["youtube", "twitch", "kick", "facebook", "linkedin", "custom_rtmp"] as const;
+const TEE_UNSAFE_PATTERN = /[\s|\[\]\\'"\u0000-\u001f\u007f]/;
+const STREAM_KEY_PATTERN = /^[A-Za-z0-9_~.:/?=&-]{1,300}$/;
+
+function isValidRtmpUrl(value: string): boolean {
+  if (TEE_UNSAFE_PATTERN.test(value)) return false;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "rtmp:" && parsed.protocol !== "rtmps:") return false;
+    if (!parsed.hostname) return false;
+    const host = parsed.hostname.toLowerCase();
+    if (host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "0.0.0.0") {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const createDestinationSchema = z.object({
+  platform: z.enum(PLATFORMS),
+  label: z.string().trim().min(1, "Label is required").max(100, "Label must be 100 characters or fewer"),
+  rtmpUrl: z
+    .string()
+    .trim()
+    .min(1, "RTMP URL is required")
+    .max(500, "RTMP URL is too long")
+    .refine(isValidRtmpUrl, "Must be a valid rtmp:// or rtmps:// ingest URL"),
+  streamKey: z
+    .string()
+    .trim()
+    .min(1, "Stream key is required")
+    .max(300, "Stream key is too long")
+    .refine(
+      (v) => !TEE_UNSAFE_PATTERN.test(v) && STREAM_KEY_PATTERN.test(v),
+      "Stream key contains unsupported characters",
+    ),
+  isEnabled: z.boolean().optional().default(true),
+});
+
+function serializeDestination(d: {
+  id: string;
+  platform: string;
+  label: string;
+  rtmpUrl: string;
+  encryptedStreamKey: string;
+  isEnabled: boolean;
+  lastConnectedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}) {
+  return {
+    id: d.id,
+    platform: d.platform,
+    label: d.label,
+    rtmpUrl: d.rtmpUrl,
+    isEnabled: d.isEnabled,
+    hasKey: Boolean(d.encryptedStreamKey),
+    maskedKey: d.encryptedStreamKey ? "••••••••••••" : null,
+    lastConnectedAt: d.lastConnectedAt,
+    createdAt: d.createdAt,
+    updatedAt: d.updatedAt,
+  };
+}
+
+export async function GET() {
+  const userId = (await auth())?.user?.id;
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  try {
+    const rows = await db.streamDestination.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+    });
+    const destinations = rows.map(serializeDestination);
+    const activeCount = destinations.filter((d) => d.isEnabled).length;
+    return NextResponse.json({ destinations, activeCount });
+  } catch {
+    return NextResponse.json({ error: "Destinations unavailable" }, { status: 503 });
+  }
+}
+
+export async function POST(req: Request) {
+  const userId = (await auth())?.user?.id;
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const body = await req.json().catch(() => null);
+  const parsed = createDestinationSchema.safeParse(body);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return NextResponse.json(
+      { error: issue?.message ?? "Invalid destination payload" },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const { platform, label, rtmpUrl, streamKey, isEnabled } = parsed.data;
+    const encryptedStreamKey = await encrypt(streamKey);
+
+    const created = await db.streamDestination.create({
+      data: {
+        userId,
+        platform,
+        label,
+        rtmpUrl,
+        encryptedStreamKey,
+        isEnabled,
+      },
+    });
+
+    return NextResponse.json({ destination: serializeDestination(created) }, { status: 201 });
+  } catch {
+    return NextResponse.json({ error: "Unable to create destination" }, { status: 500 });
+  }
+}

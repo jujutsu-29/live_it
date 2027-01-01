@@ -4,7 +4,7 @@ export const isStaging =
 
 export const features = {
   studio: isStaging,
-  schedule: isStaging,
+  schedule: true,
   youtubeLinks: isStaging,
   legacyVideoList: isStaging,
   forgotPassword: isStaging,
@@ -12,6 +12,19 @@ export const features = {
   notifications: isStaging,
   reducedMotion: isStaging,
   paidPlans: isStaging,
+  playlists: true,
+  obsRelay: isStaging,
+  destinations: true,
+  recordings: isStaging,
+  unifiedChat: isStaging,
+  overlays: isStaging,
+  streamHealth: true,
+  creatorGrowth: true,
+  audienceAnalytics: isStaging,
+  billing: isStaging,
+  aiPostProd: isStaging,
+  teamWorkspaces: isStaging,
+  privateWebinars: isStaging,
 } as const
 
 export type FeatureFlag = keyof typeof features

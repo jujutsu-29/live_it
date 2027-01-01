@@ -6,6 +6,7 @@ import {
   getStreamReminderDelegate,
   normalizeSlug,
 } from "@/lib/growth/share-page"
+import { sendSharePageReminderEmail } from "@/lib/growth/reminder-email"
 
 export const dynamic = "force-dynamic"
 
@@ -71,13 +72,28 @@ export async function POST(
     })
 
     const reminderCount = await reminders.count({ where: { sharePageId: page.id } })
+    const origin =
+      process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "") || new URL(req.url).origin
+    const encodedSlug = encodeURIComponent(page.slug)
+    const emailDelivery = await sendSharePageReminderEmail({
+      to: parsed.data.email,
+      title: page.title,
+      scheduledAt: page.scheduledAt,
+      durationMinutes: page.durationMinutes,
+      watchUrl: `${origin}/watch/${encodedSlug}`,
+      icsUrl: `${origin}/api/share-pages/${encodedSlug}/ics`,
+    })
+
     return NextResponse.json(
       {
         ok: true,
         alreadyRegistered: false,
         email: parsed.data.email,
         reminderCount,
-        message: "Reminder saved! We will notify you before the stream begins.",
+        emailDelivery,
+        message: emailDelivery.sent
+          ? "Reminder saved & confirmation email sent!"
+          : "Reminder saved! Add to Calendar above so you don't miss it.",
       },
       { status: 201 },
     )

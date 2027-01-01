@@ -117,6 +117,8 @@ export function WatchCountdownCard({
         error?: string
         message?: string
         reminderCount?: number
+        alreadyRegistered?: boolean
+        emailDelivery?: { sent?: boolean; provider?: string; reason?: string }
       }
 
       if (!res.ok) {
@@ -131,9 +133,15 @@ export function WatchCountdownCard({
         setReminderCount(payload.reminderCount)
       }
       setEmail("")
+      const confirmationText =
+        payload.emailDelivery?.sent === true
+          ? "Reminder saved & confirmation email sent!"
+          : payload.alreadyRegistered
+            ? payload.message ?? "You are already on the reminder list for this stream."
+            : "Reminder saved! Add to Calendar above so you don't miss it."
       setFeedback({
         kind: "success",
-        text: payload.message ?? "Reminder saved! We will notify you before the stream starts.",
+        text: confirmationText,
       })
     } catch {
       setFeedback({

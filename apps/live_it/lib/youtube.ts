@@ -150,17 +150,35 @@ interface GoogleApiErrorPayload {
   }
 }
 
+function summarizeGoogleError(payload: GoogleApiErrorPayload | null) {
+  return {
+    code: payload?.error?.code,
+    message: payload?.error?.message,
+    reasons: payload?.error?.errors?.map((e) => e.reason).filter(Boolean) ?? [],
+  }
+}
+
 function isLiveStreamingNotEnabled(status: number, payload: GoogleApiErrorPayload | null): boolean {
   if (status !== 403 && status !== 400) return false
   const reasons = payload?.error?.errors?.map((e) => e.reason?.toLowerCase() ?? "") ?? []
-  if (reasons.some((r) => r === "livestreamingnotenabled" || r === "live_streaming_not_enabled")) {
+  if (
+    reasons.some(
+      (r) =>
+        r === "livestreamingnotenabled" ||
+        r === "live_streaming_not_enabled" ||
+        r === "livepermissionblocked" ||
+        r === "insufficientlivepermissions",
+    )
+  ) {
     return true
   }
   const msg = (payload?.error?.message ?? "").toLowerCase()
   return (
     msg.includes("live streaming is not enabled") ||
     msg.includes("livestreamingnotenabled") ||
-    msg.includes("not enabled for live streaming")
+    msg.includes("not enabled for live streaming") ||
+    msg.includes("blocked from live streaming") ||
+    msg.includes("live streaming permission")
   )
 }
 
@@ -191,7 +209,7 @@ export async function fetchYouTubeChannel(accessToken: string): Promise<YouTubeC
   if (!response.ok) {
     console.error("[YouTube channels.list]", {
       status: response.status,
-      error: data?.error,
+      ...summarizeGoogleError(data),
     })
     throw new YouTubeApiError(
       "oauth_failed",
@@ -280,7 +298,7 @@ export async function fetchOrCreateReusableStreamKey(
   if (!listResponse.ok) {
     console.error("[YouTube liveStreams.list]", {
       status: listResponse.status,
-      error: listData?.error,
+      ...summarizeGoogleError(listData),
     })
     if (isLiveStreamingNotEnabled(listResponse.status, listData)) {
       throw new YouTubeApiError(
@@ -351,7 +369,7 @@ export async function fetchOrCreateReusableStreamKey(
   if (!createResponse.ok) {
     console.error("[YouTube liveStreams.insert]", {
       status: createResponse.status,
-      error: createData?.error,
+      ...summarizeGoogleError(createData),
     })
     if (isLiveStreamingNotEnabled(createResponse.status, createData)) {
       throw new YouTubeApiError(

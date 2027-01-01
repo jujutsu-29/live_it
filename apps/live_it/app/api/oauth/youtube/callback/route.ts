@@ -55,6 +55,7 @@ export async function GET(request: NextRequest) {
   const oauthError = searchParams.get("error")
   if (oauthError) {
     const mappedError = oauthError === "access_denied" ? "access_denied" : "oauth_failed"
+    console.error("[youtube-oauth/callback] provider error", { oauthError, mappedError })
     return redirectToProfile(origin, { youtube_error: mappedError })
   }
 
@@ -63,6 +64,10 @@ export async function GET(request: NextRequest) {
   const storedState = request.cookies.get(YOUTUBE_STATE_COOKIE)?.value
 
   if (!code || !statesMatch(state, storedState)) {
+    console.error("[youtube-oauth/callback] invalid state or missing code", {
+      hasCode: Boolean(code),
+      hasStoredState: Boolean(storedState),
+    })
     return redirectToProfile(origin, { youtube_error: "oauth_failed" })
   }
 
@@ -137,6 +142,10 @@ export async function GET(request: NextRequest) {
     return redirectToProfile(origin, { youtube: "connected" })
   } catch (error) {
     if (error instanceof YouTubeApiError) {
+      console.error("[youtube-oauth/callback] YouTubeApiError", {
+        code: error.code,
+        message: error.message,
+      })
       return redirectToProfile(origin, { youtube_error: error.code })
     }
     console.error("[youtube-oauth/callback] Unexpected error:", error)

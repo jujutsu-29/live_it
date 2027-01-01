@@ -123,6 +123,12 @@ export async function exchangeYouTubeCode({
     | null
 
   if (!response.ok || !data?.access_token) {
+    console.error("[YouTube oauth2/token]", {
+      status: response.status,
+      error: data?.error,
+      errorDescription: data?.error_description,
+      hasAccessToken: Boolean(data?.access_token),
+    })
     throw new YouTubeApiError(
       "oauth_failed",
       data?.error_description || data?.error || "Failed to exchange authorization code for tokens.",
@@ -183,6 +189,10 @@ export async function fetchYouTubeChannel(accessToken: string): Promise<YouTubeC
     | null
 
   if (!response.ok) {
+    console.error("[YouTube channels.list]", {
+      status: response.status,
+      error: data?.error,
+    })
     throw new YouTubeApiError(
       "oauth_failed",
       data?.error?.message || "Failed to fetch YouTube channel details.",
@@ -191,6 +201,10 @@ export async function fetchYouTubeChannel(accessToken: string): Promise<YouTubeC
 
   const channel = data?.items?.[0]
   if (!channel?.id) {
+    console.error("[YouTube channels.list] no channel", {
+      status: response.status,
+      itemCount: data?.items?.length ?? 0,
+    })
     throw new YouTubeApiError(
       "no_channel",
       "No YouTube channel was found on this Google account.",
@@ -264,6 +278,10 @@ export async function fetchOrCreateReusableStreamKey(
     | null
 
   if (!listResponse.ok) {
+    console.error("[YouTube liveStreams.list]", {
+      status: listResponse.status,
+      error: listData?.error,
+    })
     if (isLiveStreamingNotEnabled(listResponse.status, listData)) {
       throw new YouTubeApiError(
         "live_not_enabled",
@@ -331,6 +349,10 @@ export async function fetchOrCreateReusableStreamKey(
     | null
 
   if (!createResponse.ok) {
+    console.error("[YouTube liveStreams.insert]", {
+      status: createResponse.status,
+      error: createData?.error,
+    })
     if (isLiveStreamingNotEnabled(createResponse.status, createData)) {
       throw new YouTubeApiError(
         "live_not_enabled",
@@ -345,6 +367,11 @@ export async function fetchOrCreateReusableStreamKey(
 
   const createdInfo = extractStreamInfo(createData ?? undefined)
   if (!createdInfo) {
+    console.error("[YouTube stream key missing]", {
+      status: createResponse.status,
+      hasStreamId: Boolean(createData?.id),
+      hasStreamKey: Boolean(createData?.cdn?.ingestionInfo?.streamName),
+    })
     throw new YouTubeApiError(
       "stream_key_failed",
       "YouTube created a live stream but did not return an RTMP stream key.",

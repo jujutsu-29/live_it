@@ -359,3 +359,83 @@ model HighlightClip {
   @@index([userId, status])
   @@map("highlight_clips")
 }
+
+enum WorkspaceRole {
+  OWNER
+  PRODUCER
+  VIEWER
+}
+
+enum WorkspaceMemberStatus {
+  ACTIVE
+  REVOKED
+}
+
+model Workspace {
+  id        String              @id @default(cuid())
+  name      String
+  slug      String              @unique
+  ownerId   String
+  members   WorkspaceMember[]
+  invites   WorkspaceInvite[]
+  auditLogs WorkspaceAuditLog[]
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+
+  @@index([ownerId])
+  @@map("workspaces")
+}
+
+model WorkspaceMember {
+  id              String                @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId          String
+  role            WorkspaceRole         @default(VIEWER)
+  status          WorkspaceMemberStatus @default(ACTIVE)
+  invitedByUserId String?
+  revokedAt       DateTime?
+  revokedByUserId String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  @@unique([workspaceId, userId])
+  @@index([userId, status])
+  @@index([workspaceId, role, status])
+  @@map("workspace_members")
+}
+
+model WorkspaceInvite {
+  id               String        @id @default(cuid())
+  workspaceId      String
+  workspace        Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  email            String
+  role             WorkspaceRole @default(PRODUCER)
+  tokenHash        String        @unique
+  invitedByUserId  String
+  expiresAt        DateTime
+  acceptedAt       DateTime?
+  acceptedByUserId String?
+  revokedAt        DateTime?
+  revokedByUserId  String?
+  createdAt        DateTime      @default(now())
+
+  @@index([workspaceId])
+  @@index([email])
+  @@map("workspace_invites")
+}
+
+model WorkspaceAuditLog {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actorUserId String
+  action      String
+  targetType  String
+  targetId    String?
+  metadata    Json      @default("{}")
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId, createdAt])
+  @@map("workspace_audit_logs")
+}

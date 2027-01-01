@@ -29,6 +29,7 @@ import {
   Share2,
   Sparkles,
   User,
+  Users,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { features, isStaging, type FeatureFlag } from "@/lib/features"
@@ -74,6 +75,7 @@ const allWorkspaceNav: NavItem[] = [
   { name: "Analytics", href: "/analytics", icon: BarChart3, feature: "audienceAnalytics" },
   { name: "Billing", href: "/billing", icon: CreditCard, feature: "billing" },
   { name: "AI Clips", href: "/clips", icon: Scissors, feature: "aiPostProd" },
+  { name: "Team", href: "/team", icon: Users, feature: "teamWorkspaces" },
   { name: "Schedule", href: "/schedule", icon: CalendarClock, feature: "schedule" },
   { name: "Studio", href: "/studio", icon: Radio, feature: "studio" },
   { name: "YouTube Links", href: "/youtube-links", icon: Link2, feature: "youtubeLinks" },

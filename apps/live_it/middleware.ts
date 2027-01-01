@@ -19,6 +19,7 @@ const GATED_PAGE_ROUTES: Array<{ prefix: string; flag: FeatureFlag }> = [
   { prefix: "/analytics", flag: "audienceAnalytics" },
   { prefix: "/billing", flag: "billing" },
   { prefix: "/clips", flag: "aiPostProd" },
+  { prefix: "/team", flag: "teamWorkspaces" },
 ]
 
 const GATED_API_ROUTES: Array<{ prefix: string; flag: FeatureFlag; exact?: boolean }> = [
@@ -39,6 +40,7 @@ const GATED_API_ROUTES: Array<{ prefix: string; flag: FeatureFlag; exact?: boole
   { prefix: "/api/share-pages", flag: "creatorGrowth" },
   { prefix: "/api/analytics", flag: "audienceAnalytics" },
   { prefix: "/api/billing", flag: "billing" },
+  { prefix: "/api/teams", flag: "teamWorkspaces" },
 ]
 
 function matchesRoute(pathname: string, prefix: string, exact = false): boolean {
@@ -100,5 +102,7 @@ export const config = {
     "/billing/:path*",
     "/api/billing/:path*",
     "/clips/:path*",
+    "/team/:path*",
+    "/api/teams/:path*",
   ],
 }

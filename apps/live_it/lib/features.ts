@@ -23,6 +23,7 @@ export const features = {
   audienceAnalytics: isStaging,
   billing: isStaging,
   aiPostProd: isStaging,
+  teamWorkspaces: isStaging,
 } as const
 
 export type FeatureFlag = keyof typeof features

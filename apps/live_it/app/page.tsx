@@ -10,7 +10,6 @@ import {
   ListVideo,
   Play,
   Radio,
-  RadioTower,
   RefreshCw,
   ShieldCheck,
   Square,
@@ -106,11 +105,11 @@ const features = [
       "Pick a date and time for hands-free broadcast start and stop, so your channel goes live on schedule without manual supervision.",
   },
   {
-    icon: RadioTower,
-    badge: "Multistream",
-    title: "Multi-Destination RTMP",
+    icon: ShieldCheck,
+    badge: "Security",
+    title: "Encrypted Stream Key Protection",
     description:
-      "Stream simultaneously to YouTube, Twitch, Facebook, or custom RTMP endpoints from a single cloud broadcast.",
+      "Connect your YouTube channel or store your stream key once — encrypted on the server and never exposed back to the browser.",
   },
   {
     icon: Activity,

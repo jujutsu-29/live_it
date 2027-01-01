@@ -6,15 +6,14 @@ export const SITE_URL = (
 ).replace(/\/$/, "")
 
 export const SITE_NAME = "PermaRelay"
-export const SITE_TITLE = "PermaRelay — 24/7 Cloud Live Streaming, Playlists & Multistreaming"
+export const SITE_TITLE = "PermaRelay — 24/7 Cloud Live Streaming & Playlists for YouTube"
 export const SITE_DESCRIPTION =
-  "Run 24/7 cloud playlists, schedule hands-free broadcasts, multistream to YouTube, Twitch, Facebook, or custom RTMP, monitor live stream health with auto-recovery, and share countdown reminder pages — no local computer required."
+  "Run 24/7 cloud playlists, schedule hands-free YouTube broadcasts, monitor live stream health with auto-recovery, and share countdown reminder pages — no local computer required."
 
 export const SITE_KEYWORDS = [
   "24/7 YouTube live streaming",
   "cloud playlists and loop channels",
   "scheduled live broadcasts",
-  "multi-destination RTMP multistreaming",
   "live stream health monitoring",
   "auto-recovery cloud streaming",
   "shareable stream countdown pages",

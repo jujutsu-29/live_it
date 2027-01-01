@@ -14,7 +14,7 @@ export const features = {
   paidPlans: isStaging,
   playlists: true,
   obsRelay: isStaging,
-  destinations: true,
+  destinations: isStaging,
   recordings: isStaging,
   unifiedChat: isStaging,
   overlays: isStaging,

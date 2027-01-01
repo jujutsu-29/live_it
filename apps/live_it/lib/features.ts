@@ -16,6 +16,7 @@ export const features = {
   obsRelay: isStaging,
   destinations: isStaging,
   recordings: isStaging,
+  unifiedChat: isStaging,
 } as const
 
 export type FeatureFlag = keyof typeof features

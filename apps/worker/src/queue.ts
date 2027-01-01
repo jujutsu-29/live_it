@@ -1,15 +1,70 @@
 import { db } from "@liveit/db";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
+import { tmpdir } from "node:os";
+import { randomUUID } from "node:crypto";
 import { rm, writeFile } from "node:fs/promises";
 import type { ChildProcess } from "node:child_process";
 import { downloadPlaylist } from "./media.js";
 import { startStreaming } from "./stream.js";
+import type { WorkerOverlayConfig } from "./overlays/ffmpeg-filters.js";
+
+const MAX_WATERMARK_BYTES = 2 * 1024 * 1024;
+
+function isSafeHttpsWatermarkUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      !host ||
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "::1" ||
+      host.startsWith("10.") ||
+      host.startsWith("192.168.") ||
+      host.startsWith("169.254.") ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function downloadWatermarkImage(
+  url: string,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  if (!isSafeHttpsWatermarkUrl(url)) return undefined;
+  try {
+    const res = await fetch(url, { signal, redirect: "error" });
+    if (!res.ok) return undefined;
+    const contentType = res.headers.get("content-type")?.toLowerCase() ?? "";
+    const ext = contentType.includes("webp")
+      ? "webp"
+      : contentType.includes("jpeg") || contentType.includes("jpg")
+        ? "jpg"
+        : "png";
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length === 0 || buf.length > MAX_WATERMARK_BYTES) return undefined;
+    const dest = join(tmpdir(), `permarelay-wm-${randomUUID()}.${ext}`);
+    await writeFile(dest, buf, { mode: 0o600 });
+    return dest;
+  } catch {
+    return undefined;
+  }
+}
+
 interface StreamJob {
   id: string;
   userId: string;
   s3Key: string;
   keys?: string[];
   streamKey: string;
+  title?: string;
+  overlayConfig?: WorkerOverlayConfig;
   broadcastId?: string;
   startsAt?: Date;
   endsAt?: Date | null;
@@ -133,7 +188,23 @@ async function run(entry: RunningJob) {
       }
       arm();
     }
-    const child = startStreaming(job.streamKey, file);
+    let watermarkPath: string | undefined;
+    if (
+      job.overlayConfig?.enabled &&
+      job.overlayConfig.watermark?.enabled &&
+      job.overlayConfig.watermark.url
+    ) {
+      watermarkPath = await downloadWatermarkImage(
+        job.overlayConfig.watermark.url,
+        abort.signal,
+      );
+      if (watermarkPath) files.push(watermarkPath);
+    }
+    const child = startStreaming(job.streamKey, file, {
+      overlayConfig: job.overlayConfig,
+      watermarkPath,
+      currentTrackTitle: job.title,
+    });
     entry.child = child;
     const exited = new Promise<void>((resolve, reject) => {
       child.once("error", reject);

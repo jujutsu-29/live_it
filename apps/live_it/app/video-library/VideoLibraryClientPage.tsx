@@ -12,6 +12,7 @@ import {
   Film,
   Grid3X3,
   KeyRound,
+  Layers,
   Library,
   List,
   Play,
@@ -147,6 +148,10 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
   const [isDeleting, setIsDeleting] = useState(false)
   const [previewTarget, setPreviewTarget] = useState<UploadedVideo | null>(null)
   const [loadingStreamId, setLoadingStreamId] = useState<string | null>(null)
+  const [overlayPresets, setOverlayPresets] = useState<
+    Array<{ id: string; name: string; isDefault: boolean }>
+  >([])
+  const [selectedOverlayPresetId, setSelectedOverlayPresetId] = useState<string>("")
   const [liveStreams, setLiveStreams] = useState<
     Record<
       string,
@@ -163,6 +168,27 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
       router.push("/signin")
     }
   }, [status, router])
+
+  useEffect(() => {
+    if (!userId || !features.overlays) return
+    let cancelled = false
+    fetch("/api/overlays")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data || !Array.isArray(data.presets)) return
+        setOverlayPresets(
+          data.presets.map((p: { id: string; name: string; isDefault: boolean }) => ({
+            id: p.id,
+            name: p.name,
+            isDefault: Boolean(p.isDefault),
+          })),
+        )
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [userId])
 
   useEffect(() => {
     if (!userId) return
@@ -332,6 +358,9 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
 
       const { data } = await axios.post("/api/worker/start-stream", {
         id: video.id,
+        ...(features.overlays && selectedOverlayPresetId
+          ? { overlayPresetId: selectedOverlayPresetId }
+          : {}),
       })
 
       if (!data || data.error) throw new Error(data?.error || "Failed to start stream")
@@ -624,6 +653,33 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                   )
                 })}
               </div>
+
+              {/* Brand Kit Overlay Selector (staging) */}
+              {features.overlays && overlayPresets.length > 0 && (
+                <div className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1">
+                  <Layers className="h-3.5 w-3.5 shrink-0 text-primary" />
+                  <select
+                    aria-label="Brand Kit Overlay"
+                    value={selectedOverlayPresetId}
+                    onChange={(e) => setSelectedOverlayPresetId(e.target.value)}
+                    className="bg-transparent text-xs font-medium text-foreground focus:outline-none"
+                  >
+                    <option value="" className="bg-zinc-950 text-zinc-200">
+                      Overlay: None
+                    </option>
+                    {overlayPresets.map((preset) => (
+                      <option
+                        key={preset.id}
+                        value={preset.id}
+                        className="bg-zinc-950 text-zinc-200"
+                      >
+                        {preset.name}
+                        {preset.isDefault ? " (Default)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {/* View Mode Switch */}
               <div className="flex items-center rounded-lg border border-border bg-card p-1">

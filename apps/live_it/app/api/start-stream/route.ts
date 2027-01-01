@@ -12,10 +12,12 @@ import {
 import { assertStreamStartQuota } from "@/lib/quotas"
 import { getDecryptedUserStreamKey } from "@/lib/stream-key"
 import { callWorker } from "@/lib/worker-client"
+import type { OverlayPresetDelegate } from "@/lib/overlays/types"
 
 interface StartStreamBody {
   id?: string
   videoId?: string
+  overlayPresetId?: string
 }
 
 export async function POST(request: NextRequest) {
@@ -135,10 +137,32 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    let overlayConfig: unknown = undefined
+    const overlayPresetId =
+      typeof body.overlayPresetId === "string" ? body.overlayPresetId.trim() : ""
+    if (overlayPresetId) {
+      const overlayDelegate = (
+        db as unknown as { overlayPreset?: OverlayPresetDelegate }
+      ).overlayPreset
+      if (overlayDelegate) {
+        const preset = await overlayDelegate.findFirst({
+          where: { id: overlayPresetId, userId },
+        })
+        if (!preset) {
+          return NextResponse.json(
+            { error: "Selected Brand Kit overlay preset was not found." },
+            { status: 404 },
+          )
+        }
+        overlayConfig = preset.config
+      }
+    }
+
     const workerRes = await callWorker("/start-stream", {
       id: video.id,
       userId,
       streamKey,
+      ...(overlayConfig ? { overlayConfig } : {}),
     })
 
     if (!workerRes.ok) {

@@ -1,17 +1,17 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import {
+  Activity,
   ArrowRight,
+  BellRing,
   CalendarClock,
-  Cloud,
-  Cpu,
   Film,
   KeyRound,
-  Library,
-  Lock,
+  ListVideo,
   Play,
   Radio,
-  Repeat,
+  RadioTower,
+  RefreshCw,
   ShieldCheck,
   Square,
   Upload,
@@ -92,40 +92,46 @@ const steps = [
 
 const features = [
   {
-    icon: Cloud,
-    title: "24/7 Cloud Streaming to YouTube",
+    icon: ListVideo,
+    badge: "Always-On",
+    title: "24/7 Cloud Playlists & Loop Channels",
     description:
-      "Broadcast prerecorded videos continuously from the cloud so your YouTube stream stays live with your computer turned off.",
-  },
-  {
-    icon: Lock,
-    title: "Encrypted Stream Key Storage",
-    description:
-      "Your YouTube stream keys are encrypted at rest and kept masked across your creator workspace.",
+      "Queue multiple prerecorded videos into continuous looping broadcasts that keep running even when your computer is turned off.",
   },
   {
     icon: CalendarClock,
-    title: "One-Click Launch & Scheduling",
+    badge: "Automated",
+    title: "Automated Stream Scheduling",
     description:
-      "Start or stop a broadcast from your library, schedule upcoming streams, and check live status in real time.",
+      "Pick a date and time for hands-free broadcast start and stop, so your channel goes live on schedule without manual supervision.",
   },
   {
-    icon: Library,
-    title: "Prerecorded Video Library",
+    icon: RadioTower,
+    badge: "Multistream",
+    title: "Multi-Destination RTMP",
     description:
-      "Organize prerecorded videos in one cloud library and see which assets are ready to broadcast.",
+      "Stream simultaneously to YouTube, Twitch, Facebook, or custom RTMP endpoints from a single cloud broadcast.",
   },
   {
-    icon: Cpu,
-    title: "No Local Computer Required",
+    icon: Activity,
+    badge: "Monitoring",
+    title: "Live Stream Health & Auto-Recovery",
     description:
-      "No streaming software left open overnight, no home Wi-Fi interruptions, and no overheating laptops.",
+      "Track real-time bitrate, FPS, and an uptime sparkline, backed by self-healing reconnects that recover from interruptions automatically.",
   },
   {
-    icon: Repeat,
-    title: "Built for Looping YouTube Channels",
+    icon: BellRing,
+    badge: "Audience Growth",
+    title: "Shareable Countdown & Reminder Pages",
     description:
-      "Designed for lo-fi music, ambient soundscapes, study streams, podcasts, and continuous community channels.",
+      "Publish a clean public watch and countdown link with one-click calendar export and viewer email reminders before you go live.",
+  },
+  {
+    icon: RefreshCw,
+    badge: "Stream Ready",
+    title: "One-Click YouTube Sync & Media Checks",
+    description:
+      "Sync your YouTube channel in one click and run automatic stream-readiness validation so every upload broadcasts cleanly.",
   },
 ]
 
@@ -220,9 +226,11 @@ export default function LandingPage() {
                     </div>
                     {[
                       { label: "Video Library", active: true, visible: true },
+                      { label: "Playlists", active: false, visible: featureFlags.playlists },
                       { label: "Schedule", active: false, visible: featureFlags.schedule },
+                      { label: "Destinations", active: false, visible: featureFlags.destinations },
+                      { label: "Stream Health", active: false, visible: featureFlags.streamHealth },
                       { label: "YouTube Key", active: false, visible: true },
-                      { label: "Settings", active: false, visible: true },
                     ]
                       .filter((item) => item.visible)
                       .map((item) => (
@@ -382,41 +390,61 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Features Grid */}
+        {/* What PermaRelay Offers */}
         <section
           id="features"
           aria-labelledby="features-heading"
           className="border-b border-border py-20 sm:py-24"
         >
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
-            <div className="max-w-xl">
-              <p className="font-mono text-xs font-medium uppercase tracking-widest text-primary">
-                Available in Beta
-              </p>
-              <h2
-                id="features-heading"
-                className="mt-2 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl"
-              >
-                Everything you need for continuous YouTube cloud streaming
-              </h2>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div className="max-w-2xl">
+                <p className="font-mono text-xs font-medium uppercase tracking-widest text-primary">
+                  What PermaRelay Offers
+                </p>
+                <h2
+                  id="features-heading"
+                  className="mt-2 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl"
+                >
+                  Everything live in Production for always-on cloud streaming
+                </h2>
+                <p className="mt-3 text-sm text-muted-foreground sm:text-base leading-relaxed">
+                  Built for creators who want continuous 24/7 channels, hands-free scheduling,
+                  multistream reach, and reliable broadcast monitoring without keeping a laptop on.
+                </p>
+              </div>
+              <div className="inline-flex w-fit shrink-0 items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-medium text-emerald-300">
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 rounded-full bg-emerald-400"
+                />
+                <span>Live in Production</span>
+              </div>
             </div>
 
             <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {features.map((feature) => {
                 const Icon = feature.icon
                 return (
-                  <div
+                  <article
                     key={feature.title}
-                    className="rounded-xl border border-border bg-card p-6 transition-colors hover:border-primary/30"
+                    className="group flex flex-col rounded-2xl border border-border bg-card p-6 transition-colors hover:border-primary/40 hover:bg-card/90"
                   >
-                    <div className="mb-4 flex h-9 w-9 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary">
-                      <Icon aria-hidden="true" className="h-4 w-4" />
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary transition-colors group-hover:border-primary/40 group-hover:bg-primary/15">
+                        <Icon aria-hidden="true" className="h-4 w-4" />
+                      </div>
+                      <span className="rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                        {feature.badge}
+                      </span>
                     </div>
-                    <h3 className="text-sm font-semibold text-foreground">{feature.title}</h3>
+                    <h3 className="mt-5 text-base font-semibold text-foreground">
+                      {feature.title}
+                    </h3>
                     <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
                       {feature.description}
                     </p>
-                  </div>
+                  </article>
                 )
               })}
             </div>

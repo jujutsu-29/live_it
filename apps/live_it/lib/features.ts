@@ -21,7 +21,7 @@ export const features = {
   streamHealth: true,
   creatorGrowth: true,
   audienceAnalytics: isStaging,
-  billing: isStaging,
+  billing: true,
   aiPostProd: isStaging,
   teamWorkspaces: isStaging,
   privateWebinars: isStaging,

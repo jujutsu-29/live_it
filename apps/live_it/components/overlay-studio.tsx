@@ -1,11 +1,12 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Clock,
   Grid2x2,
   Image as ImageIcon,
   Layers,
+  Loader2,
   MessageSquareText,
   Music2,
   Palette,
@@ -16,6 +17,7 @@ import {
   Star,
   Trash2,
   Type,
+  Upload,
 } from "lucide-react"
 import {
   AlertDialog,
@@ -92,8 +94,82 @@ export function OverlayStudio() {
   const [config, setConfig] = useState<OverlayConfig>(() => createDefaultOverlayConfig())
   const [showSafeGrid, setShowSafeGrid] = useState(false)
   const [logoError, setLogoError] = useState(false)
+  const [uploadingLogo, setUploadingLogo] = useState(false)
+  const logoInputRef = useRef<HTMLInputElement | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<OverlayPreset | null>(null)
   const [deleting, setDeleting] = useState(false)
+
+  async function handleLogoFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ""
+    if (!file) return
+
+    if (!["image/png", "image/webp", "image/jpeg"].includes(file.type)) {
+      toast({
+        title: "Unsupported image format",
+        description: "Please upload a PNG, WebP, or JPEG logo.",
+        variant: "destructive",
+      })
+      return
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      toast({
+        title: "Logo too large",
+        description: "Please choose a logo image under 2 MB.",
+        variant: "destructive",
+      })
+      return
+    }
+
+    setUploadingLogo(true)
+    try {
+      const signRes = await fetch("/api/overlays/logo", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          fileName: file.name,
+          contentType: file.type,
+          fileSize: file.size,
+        }),
+      })
+      const signData = await signRes.json().catch(() => ({}))
+      if (!signRes.ok || !signData.uploadUrl || !signData.previewUrl) {
+        throw new Error(signData.error ?? "Could not prepare logo upload.")
+      }
+
+      const putRes = await fetch(signData.uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": file.type },
+        body: file,
+      })
+      if (!putRes.ok) {
+        throw new Error("Logo upload failed. Please try again.")
+      }
+
+      setLogoError(false)
+      setConfig((prev) => ({
+        ...prev,
+        enabled: true,
+        watermark: {
+          ...prev.watermark,
+          enabled: true,
+          url: signData.previewUrl as string,
+        },
+      }))
+      toast({
+        title: "Logo uploaded",
+        description: "Click Save Preset to keep this logo on your Brand Kit.",
+      })
+    } catch (err) {
+      toast({
+        title: "Upload failed",
+        description: err instanceof Error ? err.message : undefined,
+        variant: "destructive",
+      })
+    } finally {
+      setUploadingLogo(false)
+    }
+  }
 
   // Live preview ticking countdown & ticker offset
   const [remainingSeconds, setRemainingSeconds] = useState(config.countdown.durationSeconds)
@@ -812,8 +888,38 @@ export function OverlayStudio() {
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="watermark-url" className="text-xs">
-                      Logo Image URL (HTTPS PNG / WebP)
+                    <Label className="text-xs">Upload Channel Logo (PNG / WebP / JPEG, max 2 MB)</Label>
+                    <input
+                      ref={logoInputRef}
+                      type="file"
+                      accept="image/png,image/webp,image/jpeg"
+                      className="hidden"
+                      onChange={(e) => void handleLogoFileChange(e)}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full justify-center gap-2 border-dashed border-border bg-background/60 hover:bg-secondary/60"
+                      disabled={uploadingLogo}
+                      onClick={() => logoInputRef.current?.click()}
+                    >
+                      {uploadingLogo ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Uploading logo…
+                        </>
+                      ) : (
+                        <>
+                          <Upload className="h-4 w-4" />
+                          Upload Logo Image
+                        </>
+                      )}
+                    </Button>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="watermark-url" className="text-xs text-muted-foreground">
+                      Or paste an HTTPS Logo URL (optional)
                     </Label>
                     <Input
                       id="watermark-url"

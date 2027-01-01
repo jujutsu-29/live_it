@@ -9,11 +9,16 @@ import {
 } from "@/lib/webinars/types";
 import {
   createInviteTokenHash,
+  formatInTimezone,
   isValidEmail,
   issueWebinarAccessToken,
   normalizeEmail,
   serializeRegistration,
 } from "@/lib/webinars/service";
+import {
+  buildPrivateInviteUrl,
+  sendWebinarInviteEmail,
+} from "@/lib/webinars/email";
 
 export const dynamic = "force-dynamic";
 
@@ -29,10 +34,27 @@ const registerSchema = z.object({
   sessionFingerprint: z.string().trim().min(8).max(256).optional(),
 });
 
-const revokeSchema = z.object({
+const patchRegistrationSchema = z.object({
   registrationId: z.string().trim().min(1),
-  action: z.enum(["revoke"]),
+  action: z.enum(["revoke", "reissue_link"]),
 });
+
+function getRequestOrigin(req: Request): string {
+  const forwardedHost = req.headers.get("x-forwarded-host");
+  if (forwardedHost) {
+    const forwardedProto =
+      req.headers.get("x-forwarded-proto") ||
+      (forwardedHost.startsWith("localhost") || forwardedHost.startsWith("127.0.0.1")
+        ? "http"
+        : "https");
+    return `${forwardedProto}://${forwardedHost}`;
+  }
+  try {
+    return new URL(req.url).origin;
+  } catch {
+    return process.env.NEXT_PUBLIC_SITE_URL || "https://permarelay.co.in";
+  }
+}
 
 function getSigningSecret(): string {
   return (
@@ -161,6 +183,7 @@ export async function POST(
 
     const signingSecret = getSigningSecret();
     let accessToken: string | null = null;
+    let inviteUrl: string | null = null;
     if (signingSecret.length >= 16) {
       const issued = issueWebinarAccessToken({
         webinarId: webinar.id,
@@ -172,17 +195,35 @@ export async function POST(
         now,
       });
       accessToken = issued.token;
+      inviteUrl = buildPrivateInviteUrl({
+        origin: getRequestOrigin(req),
+        webinarSlug: webinar.slug,
+        accessToken: issued.token,
+      });
       await registrations.update({
         where: { id: created.id },
         data: { activeTokenFingerprint: issued.tokenFingerprint },
       });
     }
 
+    const emailDelivery = await sendWebinarInviteEmail({
+      to: created.email,
+      attendeeName: created.name,
+      webinarTitle: webinar.title,
+      formattedScheduledAt: formatInTimezone(webinar.scheduledAt, webinar.timezone),
+      timezone: webinar.timezone,
+      durationMinutes: webinar.durationMinutes,
+      inviteUrl,
+      playbackUrl: webinar.privatePlaybackUrl,
+    });
+
     return NextResponse.json(
       {
         registration: serializeRegistration(created),
         timezone: webinar.timezone,
         accessToken,
+        inviteUrl,
+        emailDelivery,
       },
       { status: 201 },
     );
@@ -210,10 +251,10 @@ export async function PATCH(
   }
 
   const body = await req.json().catch(() => null);
-  const parsed = revokeSchema.safeParse(body);
+  const parsed = patchRegistrationSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Invalid revocation request." },
+      { error: parsed.error.issues[0]?.message ?? "Invalid registration action." },
       { status: 400 },
     );
   }
@@ -231,6 +272,48 @@ export async function PATCH(
     });
     if (!existing) {
       return NextResponse.json({ error: "Registration not found." }, { status: 404 });
+    }
+
+    if (parsed.data.action === "reissue_link") {
+      if (existing.status === "revoked") {
+        return NextResponse.json(
+          { error: "Cannot issue an invite link for a revoked attendee." },
+          { status: 409 },
+        );
+      }
+      const signingSecret = getSigningSecret();
+      if (signingSecret.length < 16) {
+        return NextResponse.json(
+          { error: "Invite token signing secret is not configured on the server." },
+          { status: 503 },
+        );
+      }
+      const sessionFingerprint =
+        existing.boundSessionFingerprint ?? crypto.randomBytes(16).toString("hex");
+      const issued = issueWebinarAccessToken({
+        webinarId: webinar.id,
+        registrationId: existing.id,
+        email: existing.email,
+        sessionFingerprint,
+        expiresAt: existing.inviteExpiresAt,
+        secret: signingSecret,
+      });
+      const updated = await registrations.update({
+        where: { id: existing.id },
+        data: {
+          activeTokenFingerprint: issued.tokenFingerprint,
+          boundSessionFingerprint: sessionFingerprint,
+        },
+      });
+      const inviteUrl = buildPrivateInviteUrl({
+        origin: getRequestOrigin(req),
+        webinarSlug: webinar.slug,
+        accessToken: issued.token,
+      });
+      return NextResponse.json({
+        registration: serializeRegistration(updated),
+        inviteUrl,
+      });
     }
 
     const updated = await registrations.update({

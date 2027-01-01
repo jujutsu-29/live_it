@@ -9,12 +9,14 @@ import {
   Check,
   CheckCircle2,
   Circle,
+  CloudUpload,
   Copy,
   Download,
   ExternalLink,
   Film,
   LayoutGrid,
   Link2,
+  Loader2,
   Mic,
   MicOff,
   Monitor,
@@ -42,6 +44,7 @@ import {
   type StudioScene,
 } from "@/components/studio-stage"
 import { getOwnStreamSettings } from "@/lib/actions/user"
+import { generatePresignedUploadUrl, saveVideoMetadata } from "@/lib/actions/videos"
 import { cn } from "@/lib/utils"
 import { useToast } from "@/hooks/use-toast"
 import { Badge } from "@/components/ui/badge"
@@ -64,11 +67,13 @@ interface RecordedTake {
   id: string
   filename: string
   url: string
+  blob: Blob
   sizeBytes: number
   durationSeconds: number
   createdAt: Date
   scene: StudioScene
   mimeType: string
+  savedVideoId?: string
 }
 
 interface DestinationReadiness {
@@ -192,6 +197,7 @@ function StudioWorkspace() {
   const [isRecording, setIsRecording] = useState(false)
   const [recordingSeconds, setRecordingSeconds] = useState(0)
   const [recordings, setRecordings] = useState<RecordedTake[]>([])
+  const [uploadingTakeId, setUploadingTakeId] = useState<string | null>(null)
 
   // Guest roster state
   const [guests, setGuests] = useState<StudioGuest[]>([])
@@ -669,8 +675,9 @@ function StudioWorkspace() {
         const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)
         const take: RecordedTake = {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          filename: `liveit-studio-${stamp}.webm`,
+          filename: `permarelay-studio-${stamp}.webm`,
           url,
+          blob,
           sizeBytes: blob.size,
           durationSeconds,
           createdAt: new Date(),
@@ -681,8 +688,8 @@ function StudioWorkspace() {
         setIsRecording(false)
         setRecordingSeconds(0)
         toast({
-          title: "Recording saved locally",
-          description: `${take.filename} (${formatBytes(take.sizeBytes)}) is ready to download.`,
+          title: "Recording ready",
+          description: `${take.filename} (${formatBytes(take.sizeBytes)}) — click Save to Library to keep it in the cloud or Download locally.`,
         })
       }
 
@@ -711,6 +718,60 @@ function StudioWorkspace() {
       if (target) URL.revokeObjectURL(target.url)
       return prev.filter((r) => r.id !== id)
     })
+  }
+
+  const handleSaveRecordingToLibrary = async (take: RecordedTake) => {
+    if (take.savedVideoId || uploadingTakeId) return
+    setUploadingTakeId(take.id)
+    try {
+      const baseContentType = take.mimeType.split(";")[0] || "video/webm"
+      const uploadForm = new FormData()
+      uploadForm.set("fileName", take.filename)
+      uploadForm.set("contentType", baseContentType)
+      uploadForm.set("fileSize", String(take.sizeBytes))
+
+      const presigned = await generatePresignedUploadUrl(uploadForm)
+      if (!presigned?.success || !presigned.url || !presigned.key) {
+        throw new Error(presigned?.error || "Could not prepare upload to your video library.")
+      }
+
+      const putRes = await fetch(presigned.url, {
+        method: "PUT",
+        headers: { "Content-Type": baseContentType },
+        body: take.blob,
+      })
+      if (!putRes.ok) {
+        throw new Error("Cloud upload failed. Please try again.")
+      }
+
+      const metaForm = new FormData()
+      metaForm.set("s3Key", presigned.key)
+      metaForm.set("title", take.filename.replace(/\.webm$/i, ""))
+
+      const saved = await saveVideoMetadata(metaForm)
+      if (!saved?.success || !saved.video?.id) {
+        throw new Error(saved?.error || "Could not save recording to your video library.")
+      }
+
+      setRecordings((prev) =>
+        prev.map((item) =>
+          item.id === take.id ? { ...item, savedVideoId: saved.video!.id } : item,
+        ),
+      )
+
+      toast({
+        title: "Saved to Video Library",
+        description: `"${saved.video.title}" is now ready to loop 24/7 or schedule in your Video Library.`,
+      })
+    } catch (err) {
+      toast({
+        title: "Upload failed",
+        description: err instanceof Error ? err.message : "Could not save recording.",
+        variant: "destructive",
+      })
+    } finally {
+      setUploadingTakeId(null)
+    }
   }
 
   // Guest Invite & Roster actions
@@ -962,7 +1023,7 @@ function StudioWorkspace() {
                     Recorded Takes
                   </CardTitle>
                   <CardDescription>
-                    Browser-captured WebM takes ready for instant local download.
+                    Save recordings straight to your cloud Video Library for 24/7 streaming, or download locally as WebM.
                   </CardDescription>
                 </div>
                 {recordings.length > 0 && (
@@ -1000,8 +1061,37 @@ function StudioWorkspace() {
                           <span className="capitalize">{take.scene} scene</span>
                         </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <Button asChild size="sm" variant="default" className="gap-1.5">
+                      <div className="flex flex-wrap shrink-0 items-center gap-2">
+                        {take.savedVideoId ? (
+                          <Button asChild size="sm" variant="secondary" className="gap-1.5 text-emerald-400">
+                            <Link href="/video-library">
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              In Library
+                            </Link>
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="default"
+                            className="gap-1.5"
+                            disabled={uploadingTakeId === take.id}
+                            onClick={() => void handleSaveRecordingToLibrary(take)}
+                          >
+                            {uploadingTakeId === take.id ? (
+                              <>
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                Saving…
+                              </>
+                            ) : (
+                              <>
+                                <CloudUpload className="h-3.5 w-3.5" />
+                                Save to Library
+                              </>
+                            )}
+                          </Button>
+                        )}
+                        <Button asChild size="sm" variant="outline" className="gap-1.5">
                           <a href={take.url} download={take.filename}>
                             <Download className="h-3.5 w-3.5" />
                             Download

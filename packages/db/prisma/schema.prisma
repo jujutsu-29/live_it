@@ -30,6 +30,8 @@ model User {
   overlayPresets OverlayPreset[]
   sharePages    SharePage[]
   subscription  Subscription?
+  videoTranscripts VideoTranscript[]
+  highlightClips   HighlightClip[]
   streamKey     String?      @unique
   youtubeUserName String?   
 }
@@ -148,6 +150,8 @@ model Video {
   size        String?       
   jobs         VideoJob[]
   playlistItems PlaylistItem[]
+  transcript    VideoTranscript?
+  highlightClips HighlightClip[]
 
   live_startedAt DateTime?
   live_stoppedAt DateTime?
@@ -306,4 +310,52 @@ model BillingWebhookEvent {
 
   @@unique([provider, eventId])
   @@index([userId, processedAt])
+}
+
+model VideoTranscript {
+  id          String   @id @default(cuid())
+  videoId     String   @unique
+  userId      String
+  language    String   @default("en")
+  source      String   @default("generated")
+  segments    Json
+  fullText    String   @db.Text
+  durationSec Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  video Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, updatedAt])
+  @@map("video_transcripts")
+}
+
+model HighlightClip {
+  id                String   @id @default(cuid())
+  videoId           String
+  userId            String
+  title             String
+  startSec          Float
+  endSec            Float
+  durationSec       Float
+  score             Int      @default(0)
+  aspectRatio       String   @default("9:16")
+  width             Int      @default(1080)
+  height            Int      @default(1920)
+  burnCaptions      Boolean  @default(true)
+  status            String   @default("queued")
+  outputKey         String?
+  outputUrl         String?
+  reason            String?
+  transcriptSnippet String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  video Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([videoId, createdAt])
+  @@index([userId, status])
+  @@map("highlight_clips")
 }

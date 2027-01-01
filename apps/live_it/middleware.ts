@@ -18,6 +18,7 @@ const GATED_PAGE_ROUTES: Array<{ prefix: string; flag: FeatureFlag }> = [
   { prefix: "/watch", flag: "creatorGrowth" },
   { prefix: "/analytics", flag: "audienceAnalytics" },
   { prefix: "/billing", flag: "billing" },
+  { prefix: "/clips", flag: "aiPostProd" },
 ]
 
 const GATED_API_ROUTES: Array<{ prefix: string; flag: FeatureFlag; exact?: boolean }> = [
@@ -98,5 +99,6 @@ export const config = {
     "/api/analytics/:path*",
     "/billing/:path*",
     "/api/billing/:path*",
+    "/clips/:path*",
   ],
 }

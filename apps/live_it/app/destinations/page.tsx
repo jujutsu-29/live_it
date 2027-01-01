@@ -346,7 +346,7 @@ export default function DestinationsPage() {
                     1× Cloud Encode → {Math.max(activeCount, 1)}× RTMP
                   </p>
                   <p className="text-[11px] text-muted-foreground">
-                    Fault-isolated FFmpeg tee muxer
+                    Direct multi-channel cloud relay
                   </p>
                 </div>
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-secondary/70 text-foreground">
@@ -373,7 +373,7 @@ export default function DestinationsPage() {
             </Card>
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,410px)_1fr]">
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
             {/* Add Destination Form */}
             <Card className="h-fit border-border bg-card">
               <CardHeader>
@@ -389,7 +389,7 @@ export default function DestinationsPage() {
                 <form onSubmit={handleAddDestination} className="space-y-4">
                   <div className="space-y-2">
                     <Label className="text-xs">Platform</Label>
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    <div className="grid grid-cols-2 gap-2">
                       {PLATFORMS.map((item) => {
                         const selected = platform === item.id
                         return (
@@ -495,7 +495,7 @@ export default function DestinationsPage() {
             </Card>
 
             {/* Configured Destinations List */}
-            <div className="space-y-4">
+            <div className="min-w-0 space-y-4">
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="text-sm font-semibold text-foreground">

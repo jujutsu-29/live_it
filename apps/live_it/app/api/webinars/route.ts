@@ -19,6 +19,10 @@ import {
   normalizeSlug,
   serializePrivateWebinar,
 } from "@/lib/webinars/service";
+import {
+  isValidPrivatePlaybackUrl,
+  sendWebinarCancellationEmail,
+} from "@/lib/webinars/email";
 
 export const dynamic = "force-dynamic";
 
@@ -54,7 +58,15 @@ const createWebinarSchema = z.object({
     .max(MAX_ATTENDANCE_RETENTION_DAYS)
     .optional()
     .default(DEFAULT_ATTENDANCE_RETENTION_DAYS),
-  privatePlaybackUrl: z.string().trim().max(500).optional().default(""),
+  privatePlaybackUrl: z
+    .string()
+    .trim()
+    .min(1, "Provide a private HTTPS playback URL where attendees will watch.")
+    .max(500)
+    .refine(
+      isValidPrivatePlaybackUrl,
+      "Private playback URL must be a valid https:// link.",
+    ),
   destinations: z.array(z.string().trim()).optional().default([]),
 });
 
@@ -268,12 +280,17 @@ export async function PATCH(req: Request) {
       now,
     });
 
+    const emailDelivery = await sendWebinarCancellationEmail({
+      notice: cancellationNotice,
+    });
+
     return NextResponse.json({
       webinar: serializePrivateWebinar(updated, {
         registrationCount: regRows.length,
         revokedCount: regRows.filter((r) => r.status === "revoked").length,
       }),
       cancellationNotice,
+      emailDelivery,
     });
   } catch {
     return NextResponse.json({ error: "Unable to update private webinar." }, { status: 500 });

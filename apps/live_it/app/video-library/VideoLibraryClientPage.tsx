@@ -223,12 +223,33 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
     let cancelled = false
     setIsKeyLoading(true)
 
+    const refreshDestinations = async () => {
+      if (!features.destinations) return
+      try {
+        const destData = await fetch("/api/destinations", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null)
+        if (!cancelled && destData && Array.isArray(destData.destinations)) {
+          const allDestinations = destData.destinations as Array<{
+            id: string
+            platform: string
+            label: string
+            isEnabled: boolean
+          }>
+          setHasSavedDestinations(allDestinations.length > 0)
+          setActiveDestinations(allDestinations.filter((d) => d.isEnabled === true))
+        }
+      } catch {
+        // Keep existing state on transient network error
+      }
+    }
+
     const loadKey = async () => {
       try {
         const [res, destData] = await Promise.all([
           getOwnStreamSettings(),
           features.destinations
-            ? fetch("/api/destinations")
+            ? fetch("/api/destinations", { cache: "no-store" })
                 .then((r) => (r.ok ? r.json() : null))
                 .catch(() => null)
             : Promise.resolve(null),
@@ -265,8 +286,22 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
     }
 
     void loadKey()
+
+    const handleFocus = () => {
+      void refreshDestinations()
+    }
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void refreshDestinations()
+      }
+    }
+    window.addEventListener("focus", handleFocus)
+    document.addEventListener("visibilitychange", handleVisibility)
+
     return () => {
       cancelled = true
+      window.removeEventListener("focus", handleFocus)
+      document.removeEventListener("visibilitychange", handleVisibility)
     }
   }, [userId])
 

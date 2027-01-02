@@ -2,8 +2,11 @@ import { NextResponse } from "next/server";
 import { db } from "@liveit/db";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
+import { KICK_OAUTH_PROVIDER } from "@/lib/kick";
 import { assertDestinationQuota } from "@/lib/quotas";
 import { encrypt } from "@/lib/stream-key";
+import { TWITCH_OAUTH_PROVIDER } from "@/lib/twitch";
+import { YOUTUBE_OAUTH_PROVIDER } from "@/lib/youtube";
 
 export const dynamic = "force-dynamic";
 
@@ -78,13 +81,59 @@ export async function GET() {
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   try {
-    const rows = await db.streamDestination.findMany({
-      where: { userId },
-      orderBy: { createdAt: "desc" },
-    });
-    const destinations = rows.map(serializeDestination);
+    const [rows, oauthAccounts, userRecord] = await Promise.all([
+      db.streamDestination.findMany({
+        where: { userId },
+        orderBy: { createdAt: "desc" },
+      }),
+      db.account.findMany({
+        where: {
+          userId,
+          provider: {
+            in: [YOUTUBE_OAUTH_PROVIDER, TWITCH_OAUTH_PROVIDER, KICK_OAUTH_PROVIDER],
+          },
+        },
+        select: { provider: true },
+      }),
+      db.user.findUnique({
+        where: { id: userId },
+        select: { streamKey: true, youtubeUserName: true },
+      }),
+    ]);
+
+    const connectedProviders = new Set(oauthAccounts.map((a) => a.provider));
+    const youtubeConnected = connectedProviders.has(YOUTUBE_OAUTH_PROVIDER);
+    const hasYoutubeDest = rows.some((r) => r.platform === "youtube");
+
+    let allRows = rows;
+    if (youtubeConnected && userRecord?.streamKey && !hasYoutubeDest) {
+      const created = await db.streamDestination.create({
+        data: {
+          userId,
+          platform: "youtube",
+          label: userRecord.youtubeUserName
+            ? `YouTube (${userRecord.youtubeUserName})`
+            : "YouTube Channel",
+          rtmpUrl: "rtmps://a.rtmps.youtube.com:443/live2",
+          encryptedStreamKey: userRecord.streamKey,
+          isEnabled: true,
+          lastConnectedAt: new Date(),
+        },
+      });
+      allRows = [created, ...rows];
+    }
+
+    const destinations = allRows.map(serializeDestination);
     const activeCount = destinations.filter((d) => d.isEnabled).length;
-    return NextResponse.json({ destinations, activeCount });
+    return NextResponse.json({
+      destinations,
+      activeCount,
+      connectedOAuth: {
+        youtube: youtubeConnected,
+        twitch: connectedProviders.has(TWITCH_OAUTH_PROVIDER),
+        kick: connectedProviders.has(KICK_OAUTH_PROVIDER),
+      },
+    });
   } catch {
     return NextResponse.json({ error: "Destinations unavailable" }, { status: 503 });
   }

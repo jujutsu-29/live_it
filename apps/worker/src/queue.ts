@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { rm, writeFile } from "node:fs/promises";
 import type { ChildProcess } from "node:child_process";
 import { downloadPlaylist } from "./media.js";
-import { startStreaming } from "./stream.js";
+import { startStreaming, type StreamTarget } from "./stream.js";
 import type { WorkerOverlayConfig } from "./overlays/ffmpeg-filters.js";
 
 const MAX_WATERMARK_BYTES = 2 * 1024 * 1024;
@@ -65,6 +65,7 @@ interface StreamJob {
   streamKey: string;
   title?: string;
   overlayConfig?: WorkerOverlayConfig;
+  destinations?: StreamTarget[];
   broadcastId?: string;
   startsAt?: Date;
   endsAt?: Date | null;
@@ -204,6 +205,7 @@ async function run(entry: RunningJob) {
       overlayConfig: job.overlayConfig,
       watermarkPath,
       currentTrackTitle: job.title,
+      destinations: job.destinations,
     });
     entry.child = child;
     const exited = new Promise<void>((resolve, reject) => {

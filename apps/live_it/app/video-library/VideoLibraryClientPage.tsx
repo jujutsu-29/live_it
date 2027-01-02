@@ -416,11 +416,18 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
 
       // Refresh persisted status from server
       setVideos(await fetchVideos(userId!))
+      const destinationSuffix =
+        Array.isArray(data.destinationLabels) && data.destinationLabels.length > 0
+          ? data.destinationLabels.join(", ")
+          : null
+
       toast({
         title: "Broadcast Queued",
         description: data.youtubeBroadcast?.watchUrl
           ? `"${video.title}" is queued (${data.youtubeBroadcast.privacyStatus}).`
-          : `"${video.title}" is queued for YouTube.`,
+          : destinationSuffix
+            ? `"${video.title}" is queued for ${destinationSuffix}.`
+            : `"${video.title}" is queued.`,
       })
     } catch (error) {
       const message =

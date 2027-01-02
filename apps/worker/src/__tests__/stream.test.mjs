@@ -132,3 +132,55 @@ test("buildStreamFfmpegArgs overlay path preserves filter args and ensures GOP +
   assert.equal(getFlagValue(args, "-f"), "flv");
   assert.equal(args.at(-1), "rtmps://a.rtmps.youtube.com:443/live2/overlay-key");
 });
+
+test("buildStreamFfmpegArgs single Twitch destination pushes directly to Twitch RTMP", () => {
+  const args = buildStreamFfmpegArgs("fallback-yt-key", "/media/loop.mp4", {
+    destinations: [
+      {
+        platform: "twitch",
+        label: "Main Twitch",
+        rtmpUrl: "rtmps://live.twitch.tv/app/",
+        streamKey: "live_123456_secret",
+      },
+    ],
+  });
+
+  const flvIdx = args.indexOf("-f");
+  assert.equal(args[flvIdx - 2], "-flvflags");
+  assert.equal(args[flvIdx - 1], "no_duration_filesize");
+  assert.equal(args[flvIdx + 1], "flv");
+  assert.equal(args[flvIdx + 2], "rtmps://live.twitch.tv/app/live_123456_secret");
+  assert.equal(args.includes("tee"), false);
+  assert.equal(args.some((t) => t.includes("youtube.com")), false);
+  assert.equal(args.some((t) => t.includes("fallback-yt-key")), false);
+});
+
+test("buildStreamFfmpegArgs multiple destinations uses tee muxer with onfail=ignore", () => {
+  const args = buildStreamFfmpegArgs("fallback-key", "/media/loop.mp4", {
+    destinations: [
+      {
+        platform: "youtube",
+        label: "YouTube",
+        rtmpUrl: "rtmps://a.rtmps.youtube.com:443/live2",
+        streamKey: "yt-secret-key",
+      },
+      {
+        platform: "twitch",
+        label: "Twitch",
+        rtmpUrl: "rtmps://live.twitch.tv/app/",
+        streamKey: "tw-secret-key",
+      },
+    ],
+  });
+
+  const teeIdx = args.indexOf("-f");
+  assert.equal(getFlagValue(args, "-flags"), "+global_header");
+  assert.equal(args[teeIdx + 1], "tee");
+  assert.ok(hasPair(args, "-map", "0:v"));
+  assert.ok(hasPair(args, "-map", "0:a?"));
+  assert.equal(
+    args[teeIdx + 2],
+    "[f=flv:flvflags=no_duration_filesize:onfail=ignore]rtmps://a.rtmps.youtube.com:443/live2/yt-secret-key|[f=flv:flvflags=no_duration_filesize:onfail=ignore]rtmps://live.twitch.tv/app/tw-secret-key",
+  );
+  assert.equal(args.includes("-flvflags"), false);
+});

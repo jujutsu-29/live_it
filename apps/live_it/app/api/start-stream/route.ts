@@ -111,19 +111,12 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const streamKey = await getDecryptedUserStreamKey(userId)
-    if (!streamKey) {
-      return NextResponse.json(
-        {
-          error:
-            "YouTube stream key is not configured. Please add your stream key in Profile settings.",
-        },
-        { status: 400 },
-      )
-    }
-
-    const [effectiveQuotas, youtubeAccount] = await Promise.all([
+    const [effectiveQuotas, savedDestinations, youtubeAccount] = await Promise.all([
       resolveEffectiveUserQuotas(userId, createPrismaBillingStore(db)),
+      db.streamDestination.findMany({
+        where: { userId },
+        orderBy: { createdAt: "asc" },
+      }),
       db.account.findFirst({
         where: { userId, provider: YOUTUBE_OAUTH_PROVIDER },
         select: {
@@ -136,11 +129,68 @@ export async function POST(request: NextRequest) {
       }),
     ])
 
+    let activeDestinations: Array<{
+      platform: string
+      label: string
+      rtmpUrl: string
+      streamKey: string
+    }>
+
+    if (savedDestinations.length > 0) {
+      const enabledRows = savedDestinations
+        .filter((d) => d.isEnabled)
+        .slice(0, effectiveQuotas.maxMultistreamDestinations)
+
+      if (enabledRows.length === 0) {
+        return NextResponse.json(
+          {
+            error:
+              "No active destination is enabled. Enable at least one channel on Destinations before going live.",
+          },
+          { status: 400 },
+        )
+      }
+
+      activeDestinations = await Promise.all(
+        enabledRows.map(async (row) => ({
+          platform: row.platform,
+          label: row.label,
+          rtmpUrl: row.rtmpUrl,
+          streamKey: await decrypt(row.encryptedStreamKey),
+        })),
+      )
+    } else {
+      const legacyStreamKey = await getDecryptedUserStreamKey(userId)
+      if (!legacyStreamKey) {
+        return NextResponse.json(
+          {
+            error:
+              "YouTube stream key is not configured. Please add your stream key in Profile settings.",
+          },
+          { status: 400 },
+        )
+      }
+      activeDestinations = [
+        {
+          platform: "youtube",
+          label: "YouTube",
+          rtmpUrl: "rtmps://a.rtmps.youtube.com:443/live2",
+          streamKey: legacyStreamKey,
+        },
+      ]
+    }
+
+    const hasYouTubeDestination = activeDestinations.some(
+      (d) => d.platform === "youtube",
+    )
+
     const channelQuota = await assertChannelStreamingQuota({
       userId,
       userEmail: session?.user?.email ?? null,
-      youtubeChannelId: youtubeAccount?.providerAccountId ?? null,
-      rawStreamKey: streamKey,
+      youtubeChannelId: hasYouTubeDestination
+        ? (youtubeAccount?.providerAccountId ?? null)
+        : null,
+      rawStreamKey: activeDestinations[0].streamKey,
       planId: effectiveQuotas.planId,
       store: createPrismaChannelQuotaStore(db),
     })
@@ -187,7 +237,9 @@ export async function POST(request: NextRequest) {
     }
 
     const shouldCreateBroadcast = Boolean(
-      youtubeAccount?.access_token && (hasRequestedPrivacy || body.createBroadcast === true),
+      hasYouTubeDestination &&
+        youtubeAccount?.access_token &&
+        (hasRequestedPrivacy || body.createBroadcast === true),
     )
 
     let youtubeBroadcast: Pick<
@@ -259,7 +311,8 @@ export async function POST(request: NextRequest) {
     const workerRes = await callWorker("/start-stream", {
       id: video.id,
       userId,
-      streamKey,
+      streamKey: activeDestinations[0].streamKey,
+      destinations: activeDestinations,
       ...(overlayConfig ? { overlayConfig } : {}),
     })
 
@@ -277,6 +330,7 @@ export async function POST(request: NextRequest) {
         status: "streaming",
         startedAt: new Date().toISOString(),
         message: "Broadcast queued successfully",
+        destinationLabels: activeDestinations.map((d) => d.label),
         ...(youtubeBroadcast ? { youtubeBroadcast } : {}),
       },
       { status: 202 },

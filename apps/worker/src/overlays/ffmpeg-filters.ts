@@ -68,7 +68,7 @@ export interface WorkerFiltergraphResult {
   inputArgs: string[];
   /** Filter and stream mapping flags (`-filter_complex`, `-map [vout]`, `-map 0:a?`). */
   filterArgs: string[];
-  /** Video encoder flags when compositing is active (libx264 veryfast), or `["-c:v", "copy"]` when disabled. */
+  /** Video encoder flags when compositing is active (libx264 superfast), or `["-c:v", "copy"]` when disabled. */
   videoCodecArgs: string[];
   /** Combined input + filter flags when enabled, or `[]` when disabled. */
   ffmpegArgs: string[];
@@ -387,7 +387,7 @@ export function buildWorkerOverlayFilters(
     filterComplex,
     inputArgs,
     filterArgs,
-    videoCodecArgs: ["-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-g", "60"],
+    videoCodecArgs: ["-c:v", "libx264", "-preset", "superfast", "-pix_fmt", "yuv420p", "-g", "60"],
     ffmpegArgs: [...inputArgs, ...filterArgs],
     videoOutputLabel: currentLabel,
     requiresReencode: true,

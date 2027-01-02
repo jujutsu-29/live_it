@@ -32,6 +32,13 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -88,8 +95,22 @@ function formatDuration(seconds: number) {
   return `${minutes}:${secs.toString().padStart(2, "0")}`
 }
 
-function getStatusBadgeMeta(status: UploadedVideo["status"], isLive: boolean) {
+const PREPARING_WINDOW_MS = 25_000
+
+function getStatusBadgeMeta(
+  status: UploadedVideo["status"],
+  isLive: boolean,
+  isPreparing = false,
+) {
   if (isLive || status === "streaming") {
+    if (isPreparing) {
+      return {
+        label: "PREPARING",
+        className:
+          "border-amber-500/40 bg-amber-500/20 text-amber-300 backdrop-blur-md",
+        dotClass: "bg-amber-400 animate-pulse",
+      }
+    }
     return {
       label: "ON AIR",
       className:
@@ -154,6 +175,7 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
     Array<{ id: string; name: string; isDefault: boolean }>
   >([])
   const [selectedOverlayPresetId, setSelectedOverlayPresetId] = useState<string>("")
+  const [nowMs, setNowMs] = useState<number>(() => Date.now())
   const [liveStreams, setLiveStreams] = useState<
     Record<
       string,
@@ -278,6 +300,26 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
     () => videos.find((v) => Boolean(liveStreams[v.id]) || v.status === "streaming"),
     [videos, liveStreams],
   )
+  const activeLiveStartedAtMs = useMemo(() => {
+    if (!activeLiveVideo) return null
+    const raw = liveStreams[activeLiveVideo.id]?.startedAt ?? activeLiveVideo.live_startedAt
+    if (!raw) return null
+    const parsed = new Date(raw).getTime()
+    return Number.isNaN(parsed) ? null : parsed
+  }, [activeLiveVideo, liveStreams])
+  const isPreparingStream =
+    isAnyStreamLive &&
+    activeLiveStartedAtMs !== null &&
+    nowMs - activeLiveStartedAtMs < PREPARING_WINDOW_MS
+
+  useEffect(() => {
+    if (!isAnyStreamLive || !isPreparingStream) return
+    setNowMs(Date.now())
+    const timer = setInterval(() => {
+      setNowMs(Date.now())
+    }, 2000)
+    return () => clearInterval(timer)
+  }, [isAnyStreamLive, isPreparingStream])
 
   const counts = useMemo(() => {
     return {
@@ -483,22 +525,51 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
               </Button>
             </div>
           ) : isAnyStreamLive && activeLiveVideo ? (
-            <div className="flex flex-col gap-3 rounded-xl border border-primary/40 bg-primary/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div
+              className={cn(
+                "flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between",
+                isPreparingStream
+                  ? "border-amber-500/40 bg-amber-500/10"
+                  : "border-primary/40 bg-primary/10",
+              )}
+            >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/40 bg-primary/20 text-primary">
+                <div
+                  className={cn(
+                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border",
+                    isPreparingStream
+                      ? "border-amber-500/40 bg-amber-500/20 text-amber-400"
+                      : "border-primary/40 bg-primary/20 text-primary",
+                  )}
+                >
                   <Radio className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/20 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-primary">
-                      <span className="h-1.5 w-1.5 rounded-full bg-primary animate-live-pulse" />
-                      ON AIR
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider",
+                        isPreparingStream
+                          ? "bg-amber-500/20 text-amber-300"
+                          : "bg-primary/20 text-primary",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "h-1.5 w-1.5 rounded-full",
+                          isPreparingStream
+                            ? "bg-amber-400 animate-pulse"
+                            : "bg-primary animate-live-pulse",
+                        )}
+                      />
+                      {isPreparingStream ? "PREPARING" : "ON AIR"}
                     </span>
                     <span className="font-mono text-[11px] text-muted-foreground">
-                      Started{" "}
-                      {new Date(
-                        liveStreams[activeLiveVideo.id]?.startedAt || Date.now(),
-                      ).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      {isPreparingStream
+                        ? "Syncing with YouTube Studio…"
+                        : `Started ${new Date(
+                            liveStreams[activeLiveVideo.id]?.startedAt || Date.now(),
+                          ).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
                     </span>
                   </div>
                   <p className="truncate text-sm font-medium text-foreground mt-0.5">
@@ -544,20 +615,36 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                 <Radio
                   className={cn(
                     "h-4 w-4",
-                    isAnyStreamLive ? "text-primary" : "text-muted-foreground",
+                    isAnyStreamLive
+                      ? isPreparingStream
+                        ? "text-amber-400"
+                        : "text-primary"
+                      : "text-muted-foreground",
                   )}
                 />
               </div>
               <div
                 className={cn(
                   "mt-2.5 font-mono text-2xl font-semibold tracking-tight",
-                  isAnyStreamLive ? "text-primary" : "text-foreground",
+                  isAnyStreamLive
+                    ? isPreparingStream
+                      ? "text-amber-400"
+                      : "text-primary"
+                    : "text-foreground",
                 )}
               >
-                {isAnyStreamLive ? "ON AIR" : "Standby"}
+                {isAnyStreamLive
+                  ? isPreparingStream
+                    ? "PREPARING"
+                    : "ON AIR"
+                  : "Standby"}
               </div>
               <p className="mt-1 truncate text-xs text-muted-foreground">
-                {activeLiveVideo ? activeLiveVideo.title : "1 cloud channel available"}
+                {isPreparingStream
+                  ? "Syncing with YouTube Studio…"
+                  : activeLiveVideo
+                    ? activeLiveVideo.title
+                    : "1 cloud channel available"}
               </p>
             </div>
 
@@ -665,59 +752,86 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
 
               {/* YouTube Privacy Selector (when OAuth channel is connected) */}
               {youtubeConnected && (
-                <div className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1">
-                  <Radio className="h-3.5 w-3.5 shrink-0 text-primary" />
-                  <select
+                <Select
+                  value={youtubePrivacy || "auto"}
+                  onValueChange={(value) =>
+                    setYoutubePrivacy(
+                      value === "auto" ? "" : (value as "public" | "unlisted" | "private"),
+                    )
+                  }
+                >
+                  <SelectTrigger
                     aria-label="YouTube Privacy"
-                    value={youtubePrivacy}
-                    onChange={(e) =>
-                      setYoutubePrivacy(
-                        e.target.value as "" | "public" | "unlisted" | "private",
-                      )
-                    }
-                    className="bg-transparent text-xs font-medium text-foreground focus:outline-none"
+                    size="sm"
+                    className="h-9 gap-1.5 rounded-lg border-border bg-card px-2.5 text-xs font-medium text-foreground shadow-none hover:bg-secondary/60 dark:bg-card dark:hover:bg-secondary/60"
                   >
-                    <option value="" className="bg-zinc-950 text-zinc-200">
+                    <Radio className="h-3.5 w-3.5 shrink-0 text-primary" />
+                    <SelectValue placeholder="Auto (YouTube Studio)" />
+                  </SelectTrigger>
+                  <SelectContent className="border-border bg-zinc-950 text-zinc-100">
+                    <SelectItem
+                      value="auto"
+                      className="text-xs focus:bg-zinc-800 focus:text-zinc-100"
+                    >
                       Auto (YouTube Studio)
-                    </option>
-                    <option value="public" className="bg-zinc-950 text-zinc-200">
+                    </SelectItem>
+                    <SelectItem
+                      value="public"
+                      className="text-xs focus:bg-zinc-800 focus:text-zinc-100"
+                    >
                       Public
-                    </option>
-                    <option value="unlisted" className="bg-zinc-950 text-zinc-200">
+                    </SelectItem>
+                    <SelectItem
+                      value="unlisted"
+                      className="text-xs focus:bg-zinc-800 focus:text-zinc-100"
+                    >
                       Unlisted
-                    </option>
-                    <option value="private" className="bg-zinc-950 text-zinc-200">
+                    </SelectItem>
+                    <SelectItem
+                      value="private"
+                      className="text-xs focus:bg-zinc-800 focus:text-zinc-100"
+                    >
                       Private
-                    </option>
-                  </select>
-                </div>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
               )}
 
               {/* Brand Kit Overlay Selector (staging) */}
               {features.overlays && overlayPresets.length > 0 && (
-                <div className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1">
-                  <Layers className="h-3.5 w-3.5 shrink-0 text-primary" />
-                  <select
+                <Select
+                  value={selectedOverlayPresetId || "none"}
+                  onValueChange={(value) =>
+                    setSelectedOverlayPresetId(value === "none" ? "" : value)
+                  }
+                >
+                  <SelectTrigger
                     aria-label="Brand Kit Overlay"
-                    value={selectedOverlayPresetId}
-                    onChange={(e) => setSelectedOverlayPresetId(e.target.value)}
-                    className="bg-transparent text-xs font-medium text-foreground focus:outline-none"
+                    size="sm"
+                    className="h-9 gap-1.5 rounded-lg border-border bg-card px-2.5 text-xs font-medium text-foreground shadow-none hover:bg-secondary/60 dark:bg-card dark:hover:bg-secondary/60"
                   >
-                    <option value="" className="bg-zinc-950 text-zinc-200">
+                    <Layers className="h-3.5 w-3.5 shrink-0 text-primary" />
+                    <SelectValue placeholder="Overlay: None" />
+                  </SelectTrigger>
+                  <SelectContent className="border-border bg-zinc-950 text-zinc-100">
+                    <SelectItem
+                      value="none"
+                      className="text-xs focus:bg-zinc-800 focus:text-zinc-100"
+                    >
                       Overlay: None
-                    </option>
+                    </SelectItem>
                     {overlayPresets.map((preset) => (
-                      <option
+                      <SelectItem
                         key={preset.id}
                         value={preset.id}
-                        className="bg-zinc-950 text-zinc-200"
+                        className="text-xs focus:bg-zinc-800 focus:text-zinc-100"
                       >
                         {preset.name}
                         {preset.isDefault ? " (Default)" : ""}
-                      </option>
+                      </SelectItem>
                     ))}
-                  </select>
-                </div>
+                  </SelectContent>
+                </Select>
               )}
 
               {/* View Mode Switch */}
@@ -811,7 +925,8 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
               {filteredVideos.map((video, index) => {
                 const isLive = Boolean(liveStreams[video.id])
-                const meta = getStatusBadgeMeta(video.status, isLive)
+                const isPreparing = isLive && isPreparingStream
+                const meta = getStatusBadgeMeta(video.status, isLive, isPreparing)
                 const thumbSrc = getThumbnailSrc(video)
                 const isRowLoading = loadingStreamId === video.id
                 const cannotStart =
@@ -823,7 +938,9 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                     className={cn(
                       "group overflow-hidden rounded-xl border bg-card transition-colors duration-200 animate-stagger",
                       isLive
-                        ? "border-primary/50 shadow-[0_0_0_1px_rgba(244,63,94,0.18)]"
+                        ? isPreparing
+                          ? "border-amber-500/40 shadow-[0_0_0_1px_rgba(245,158,11,0.18)]"
+                          : "border-primary/50 shadow-[0_0_0_1px_rgba(244,63,94,0.18)]"
                         : "border-border hover:border-border/80 hover:border-primary/30",
                     )}
                     style={{ animationDelay: `${Math.min(index * 40, 240)}ms` }}
@@ -886,6 +1003,11 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                             <span className="font-mono text-[11px]">{video.size}</span>
                           )}
                         </div>
+                        {isPreparing && (
+                          <p className="mt-1 text-[11px] font-medium text-amber-400">
+                            Syncing with YouTube Studio…
+                          </p>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-2 pt-1">
@@ -951,7 +1073,8 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
             <div className="overflow-hidden rounded-xl border border-border bg-card divide-y divide-border">
               {filteredVideos.map((video) => {
                 const isLive = Boolean(liveStreams[video.id])
-                const meta = getStatusBadgeMeta(video.status, isLive)
+                const isPreparing = isLive && isPreparingStream
+                const meta = getStatusBadgeMeta(video.status, isLive, isPreparing)
                 const thumbSrc = getThumbnailSrc(video)
                 const isRowLoading = loadingStreamId === video.id
                 const cannotStart =
@@ -962,7 +1085,11 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                     key={video.id}
                     className={cn(
                       "flex flex-col gap-3 p-3.5 transition-colors sm:flex-row sm:items-center sm:justify-between",
-                      isLive ? "bg-primary/5" : "hover:bg-secondary/40",
+                      isLive
+                        ? isPreparing
+                          ? "bg-amber-500/5"
+                          : "bg-primary/5"
+                        : "hover:bg-secondary/40",
                     )}
                   >
                     <div className="flex min-w-0 items-center gap-3.5">
@@ -1011,6 +1138,11 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                           </span>
                           {video.size && (
                             <span className="font-mono text-[11px]">{video.size}</span>
+                          )}
+                          {isPreparing && (
+                            <span className="font-medium text-amber-400">
+                              Syncing with YouTube Studio…
+                            </span>
                           )}
                         </div>
                       </div>

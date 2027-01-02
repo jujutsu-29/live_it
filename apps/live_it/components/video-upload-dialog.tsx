@@ -286,8 +286,8 @@ export function VideoUploadDialog({ open, onOpenChange, onUploadSuccess }: Video
         }
       }}
     >
-      <DialogContent className="sm:max-w-lg border-border bg-card">
-        <DialogHeader>
+      <DialogContent className="w-[calc(100vw-2rem)] overflow-hidden border-border bg-card sm:max-w-lg">
+        <DialogHeader className="min-w-0">
           <DialogTitle className="flex items-center gap-2 text-base font-semibold">
             <span className="flex h-7 w-7 items-center justify-center rounded-md border border-primary/30 bg-primary/10 text-primary">
               <Upload className="h-3.5 w-3.5" />
@@ -299,7 +299,7 @@ export function VideoUploadDialog({ open, onOpenChange, onUploadSuccess }: Video
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-5 pt-1">
+        <div className="min-w-0 max-w-full space-y-5 pt-1">
           {/* Dropzone or Selected File Chip */}
           <div
             onDragOver={handleDragOver}
@@ -307,7 +307,7 @@ export function VideoUploadDialog({ open, onOpenChange, onUploadSuccess }: Video
             onDrop={handleDrop}
             onClick={() => !isUploading && !selectedFile && fileInputRef.current?.click()}
             className={cn(
-              "relative rounded-xl border-2 border-dashed p-6 transition-colors",
+              "relative min-w-0 max-w-full overflow-hidden rounded-xl border-2 border-dashed p-4 transition-colors sm:p-6",
               isDragging
                 ? "border-primary bg-primary/10"
                 : selectedFile
@@ -324,16 +324,19 @@ export function VideoUploadDialog({ open, onOpenChange, onUploadSuccess }: Video
             />
 
             {selectedFile ? (
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3">
+              <div className="flex min-w-0 max-w-full items-center justify-between gap-3 overflow-hidden">
+                <div className="flex min-w-0 max-w-full flex-1 items-center gap-3 overflow-hidden">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/15 text-emerald-400">
                     <CheckCircle2 className="h-5 w-5" />
                   </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-foreground">
+                  <div className="min-w-0 flex-1 overflow-hidden">
+                    <p
+                      className="truncate text-sm font-medium text-foreground"
+                      title={selectedFile.name}
+                    >
                       {selectedFile.name}
                     </p>
-                    <p className="font-mono text-[11px] text-muted-foreground">
+                    <p className="truncate font-mono text-[11px] text-muted-foreground">
                       {formatBytes(selectedFile.size)} · {selectedFile.type}
                     </p>
                   </div>
@@ -379,7 +382,7 @@ export function VideoUploadDialog({ open, onOpenChange, onUploadSuccess }: Video
           </div>
 
           {/* Video Title */}
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             <Label htmlFor="upload-video-title" className="text-xs font-medium">
               Asset Title
             </Label>
@@ -389,13 +392,13 @@ export function VideoUploadDialog({ open, onOpenChange, onUploadSuccess }: Video
               value={videoTitle}
               onChange={(e) => setVideoTitle(e.target.value)}
               disabled={isUploading}
-              className="bg-background"
+              className="w-full min-w-0 bg-background"
             />
           </div>
 
           {/* Upload Progress */}
           {isUploading && (
-            <div className="space-y-2 rounded-lg border border-border bg-background/60 p-3">
+            <div className="min-w-0 space-y-2 rounded-lg border border-border bg-background/60 p-3">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-muted-foreground">Uploading to cloud storage…</span>
                 <span className="font-mono font-medium tabular-nums text-foreground">
@@ -412,7 +415,7 @@ export function VideoUploadDialog({ open, onOpenChange, onUploadSuccess }: Video
           )}
 
           {/* Actions */}
-          <div className="flex items-center justify-end gap-2 pt-1">
+          <div className="flex min-w-0 max-w-full flex-col-reverse gap-2 pt-1 sm:flex-row sm:items-center sm:justify-end">
             <Button
               type="button"
               variant="outline"
@@ -422,7 +425,7 @@ export function VideoUploadDialog({ open, onOpenChange, onUploadSuccess }: Video
                 onOpenChange(false)
               }}
               disabled={isUploading}
-              className="bg-transparent"
+              className="w-full bg-transparent sm:w-auto"
             >
               Cancel
             </Button>
@@ -431,6 +434,7 @@ export function VideoUploadDialog({ open, onOpenChange, onUploadSuccess }: Video
               size="sm"
               onClick={() => void handleUpload()}
               disabled={!selectedFile || !videoTitle.trim() || isUploading}
+              className="w-full sm:w-auto"
             >
               {isUploading ? `Uploading ${Math.round(uploadProgress)}%…` : "Upload to Library"}
             </Button>

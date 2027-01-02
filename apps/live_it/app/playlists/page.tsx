@@ -85,7 +85,7 @@ export default function PlaylistsPage() {
 
   return (
     <AuthGuard>
-      <AppShell title="24/7 Playlists" description="Chain videos into a seamless, never-ending cloud loop to YouTube.">
+      <AppShell title="24/7 Playlists" description="Chain videos into a seamless, never-ending cloud loop to YouTube, Twitch, Kick & more.">
         <div className="grid gap-6 lg:grid-cols-[minmax(0,380px)_1fr]">
           <Card className="border-border bg-card h-fit">
             <CardHeader>

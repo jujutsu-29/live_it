@@ -1138,7 +1138,7 @@ function StudioWorkspace() {
                 </Button>
               </div>
               <CardDescription>
-                Live YouTube &amp; RTMP destination status from your profile.
+                Live destination status across your connected channels.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">

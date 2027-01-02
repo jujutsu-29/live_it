@@ -127,8 +127,8 @@ export default function OpenGraphImage() {
               maxWidth: "820px",
             }}
           >
-            Upload once, connect your YouTube stream key, and stay live around the clock with no
-            local computer required.
+            Upload once, connect YouTube, Twitch, Kick, or RTMP, and stay live around the clock
+            with no local computer required.
           </div>
         </div>
 
@@ -144,7 +144,7 @@ export default function OpenGraphImage() {
           }}
         >
           <span>{SITE_NAME} Cloud Broadcast Studio</span>
-          <span style={{ color: "#e4e4e7" }}>YouTube Live · Always-On Cloud</span>
+          <span style={{ color: "#e4e4e7" }}>YouTube · Twitch · Kick · RTMP · Cloud</span>
         </div>
       </div>
     ),

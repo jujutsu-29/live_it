@@ -63,7 +63,7 @@ const faqs = [
   {
     title: "Does my computer need to stay on?",
     description:
-      "No. PermaRelay broadcasts directly from the cloud, so your YouTube stream stays live 24/7 even when your computer is asleep or turned off.",
+      "No. PermaRelay broadcasts directly from the cloud, so your stream stays live 24/7 across YouTube, Twitch, Kick, and custom RTMP even when your computer is asleep or turned off.",
   },
   {
     title: "Can I cancel or request a refund?",
@@ -71,9 +71,9 @@ const faqs = [
       "Yes. You can cancel your monthly subscription anytime before renewal — access continues through the current cycle. See our Refund & Cancellation Policy for full eligibility.",
   },
   {
-    title: "How is my YouTube stream key protected?",
+    title: "How are my stream keys protected?",
     description:
-      "Your stream key is encrypted on the server before storage, hidden in your dashboard, and used solely to connect your live broadcast to YouTube.",
+      "Your stream keys are encrypted on the server before storage, hidden in your dashboard, and used solely to connect your live broadcasts to your chosen destinations.",
   },
 ]
 
@@ -95,7 +95,7 @@ function PricingContent({ isSignedIn }: { isSignedIn: boolean }) {
         </h1>
         <p className="mt-3 text-sm text-muted-foreground sm:text-base">
           {singleTier
-            ? "Upload your videos, connect your YouTube stream key, and broadcast 24/7 from the cloud — no computer required."
+            ? "Upload your videos, connect YouTube, Twitch, Kick, or custom RTMP destinations, and broadcast 24/7 from the cloud — no computer required."
             : "Start free with 10 cloud broadcast hours, then upgrade to Creator or Pro Studio as your channel grows. Cancel anytime."}
         </p>
 

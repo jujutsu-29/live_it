@@ -194,7 +194,9 @@ export default function DestinationsPage() {
     const params = new URLSearchParams(window.location.search)
     const twitchStatus = params.get("twitch")
     const twitchError = params.get("twitch_error")
-    if (!twitchStatus && !twitchError) return
+    const kickStatus = params.get("kick")
+    const kickError = params.get("kick_error")
+    if (!twitchStatus && !twitchError && !kickStatus && !kickError) return
 
     if (twitchStatus === "connected") {
       toast({
@@ -216,8 +218,36 @@ export default function DestinationsPage() {
       })
     }
 
+    if (kickStatus === "connected") {
+      toast({
+        title: "Kick channel connected",
+        description: "Your Kick RTMP stream key has been encrypted and enabled for multistreaming.",
+      })
+    } else if (kickStatus === "connected_paused") {
+      toast({
+        title: "Kick channel saved (paused)",
+        description:
+          "Your Kick key was saved, but your active destination limit is full. Disable another destination or upgrade on Billing & Plans to enable it.",
+      })
+    } else if (kickError) {
+      const kickErrorMessages: Record<string, string> = {
+        not_configured: "Kick OAuth is not configured on this server yet.",
+        access_denied: "Kick authorization was cancelled before completing.",
+        no_channel: "No Kick channel was found on that account.",
+        stream_key_failed: "Connected to Kick, but failed to retrieve your RTMP stream key.",
+        oauth_failed: "Could not complete Kick sign-in. Please try again.",
+      }
+      toast({
+        title: "Kick connection failed",
+        description: kickErrorMessages[kickError] ?? kickErrorMessages.oauth_failed,
+        variant: "destructive",
+      })
+    }
+
     params.delete("twitch")
     params.delete("twitch_error")
+    params.delete("kick")
+    params.delete("kick_error")
     const nextSearch = params.toString()
     const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`
     window.history.replaceState({}, "", nextUrl)
@@ -349,33 +379,62 @@ export default function DestinationsPage() {
         }
       >
         <div className="space-y-6">
-          {/* 1-Click Twitch Channel Connect */}
-          <Card className="border-purple-500/30 bg-purple-500/5">
-            <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-purple-500/30 bg-purple-500/15 text-purple-400">
-                  <Tv className="h-5 w-5" />
+          {/* 1-Click OAuth Channel Connectors (Twitch + Kick) */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card className="border-purple-500/30 bg-purple-500/5">
+              <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-purple-500/30 bg-purple-500/15 text-purple-400">
+                    <Tv className="h-5 w-5" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-semibold text-foreground">
+                      1-Click Twitch Connect
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Sign in with Twitch to auto-sync and encrypt your RTMP stream key.
+                    </p>
+                  </div>
                 </div>
-                <div className="space-y-0.5">
-                  <p className="text-sm font-semibold text-foreground">
-                    1-Click Twitch Channel Connect
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Sign in with Twitch to automatically import and AES-256-GCM encrypt your RTMP stream key.
-                  </p>
+                <Button
+                  asChild
+                  className="shrink-0 gap-2 bg-purple-600 text-white hover:bg-purple-500"
+                >
+                  <a href="/api/oauth/twitch/connect">
+                    <Zap className="h-4 w-4" />
+                    Connect Twitch
+                  </a>
+                </Button>
+              </CardContent>
+            </Card>
+
+            <Card className="border-emerald-500/30 bg-emerald-500/5">
+              <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/15 text-emerald-400">
+                    <Radio className="h-5 w-5" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-semibold text-foreground">
+                      1-Click Kick Connect
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Sign in with Kick (OAuth 2.1) to auto-sync and encrypt your RTMP stream key.
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <Button
-                asChild
-                className="shrink-0 gap-2 bg-purple-600 text-white hover:bg-purple-500"
-              >
-                <a href="/api/oauth/twitch/connect">
-                  <Zap className="h-4 w-4" />
-                  Connect Twitch Channel
-                </a>
-              </Button>
-            </CardContent>
-          </Card>
+                <Button
+                  asChild
+                  className="shrink-0 gap-2 bg-emerald-600 text-white hover:bg-emerald-500"
+                >
+                  <a href="/api/oauth/kick/connect">
+                    <Zap className="h-4 w-4" />
+                    Connect Kick
+                  </a>
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
 
           {/* Multistream Status Banner */}
           <div className="grid gap-4 sm:grid-cols-3">

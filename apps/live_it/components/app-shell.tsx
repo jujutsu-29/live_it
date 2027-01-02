@@ -17,6 +17,7 @@ import {
   Library,
   Link2,
   ListVideo,
+  Loader2,
   Lock,
   LogOut,
   Megaphone,
@@ -109,6 +110,7 @@ function SidebarNavGroup({
   items,
   pathname,
   collapsed,
+  pendingHref,
   onItemClick,
   isMobile = false,
 }: {
@@ -116,7 +118,8 @@ function SidebarNavGroup({
   items: NavItem[]
   pathname: string
   collapsed: boolean
-  onItemClick?: () => void
+  pendingHref?: string | null
+  onItemClick?: (href: string) => void
   isMobile?: boolean
 }) {
   return (
@@ -129,21 +132,26 @@ function SidebarNavGroup({
       {items.map((item) => {
         const Icon = item.icon
         const active = pathname === item.href || pathname.startsWith(`${item.href}/`)
+        const isPending = pendingHref === item.href && !active
+        const highlighted = active || isPending
         const link = (
           <Link
             key={item.href}
             href={item.href}
-            onClick={onItemClick}
+            prefetch
+            onClick={() => {
+              if (!active) onItemClick?.(item.href)
+            }}
             title={collapsed && !isMobile ? item.name : undefined}
             className={cn(
               "group relative flex items-center gap-3 rounded-lg border px-2.5 py-2 text-sm font-medium transition-colors duration-150",
               collapsed && !isMobile ? "justify-center px-2" : "",
-              active
+              highlighted
                 ? "border-border/80 bg-sidebar-accent text-foreground shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]"
                 : "border-transparent text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground",
             )}
           >
-            {active && (
+            {highlighted && (
               <span
                 aria-hidden="true"
                 className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-full bg-primary"
@@ -152,10 +160,13 @@ function SidebarNavGroup({
             <Icon
               className={cn(
                 "h-4 w-4 shrink-0 transition-colors",
-                active ? "text-primary" : "text-muted-foreground group-hover:text-foreground",
+                highlighted ? "text-primary" : "text-muted-foreground group-hover:text-foreground",
               )}
             />
             {(!collapsed || isMobile) && <span className="truncate">{item.name}</span>}
+            {(!collapsed || isMobile) && isPending && (
+              <Loader2 className="ml-auto h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
+            )}
           </Link>
         )
 
@@ -173,6 +184,7 @@ function SidebarNavGroup({
 }
 
 const SIDEBAR_SCROLL_STORAGE_KEY = "permarelay:sidebar-scroll"
+const SIDEBAR_PLAN_USAGE_STORAGE_KEY = "permarelay:sidebar-plan-usage"
 
 interface SidebarPlanUsage {
   planId: string
@@ -194,31 +206,68 @@ export function AppShell({
   const { data: session } = useSession()
   const user = session?.user
   const [collapsed, setCollapsed] = useState(false)
+  const [pendingHref, setPendingHref] = useState<string | null>(null)
   const [planUsage, setPlanUsage] = useState<SidebarPlanUsage | null>(null)
   const navScrollRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
+    setPendingHref(null)
+  }, [pathname])
+
+  const handleNavItemClick = (href: string) => {
+    setPendingHref(href)
+  }
+
+  useEffect(() => {
     if (!user) return
+    try {
+      const cached = window.sessionStorage.getItem(SIDEBAR_PLAN_USAGE_STORAGE_KEY)
+      if (cached) {
+        const parsed = JSON.parse(cached) as Partial<SidebarPlanUsage>
+        if (parsed && typeof parsed.planName === "string") {
+          setPlanUsage({
+            planId: String(parsed.planId ?? "free"),
+            planName: parsed.planName,
+            isPaidActive: Boolean(parsed.isPaidActive),
+            usedMinutes: Number(parsed.usedMinutes ?? 0),
+            limitMinutes: Number(parsed.limitMinutes ?? 600),
+            remainingMinutes: Number(parsed.remainingMinutes ?? 0),
+          })
+          return
+        }
+      }
+    } catch {
+      // Ignore storage access errors in restricted browsers.
+    }
     let cancelled = false
     fetch("/api/quotas/status", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!cancelled && data && typeof data.planName === "string") {
-          setPlanUsage({
+          const usage: SidebarPlanUsage = {
             planId: String(data.planId ?? "free"),
             planName: data.planName,
             isPaidActive: Boolean(data.isPaidActive),
             usedMinutes: Number(data.usedMinutes ?? 0),
             limitMinutes: Number(data.limitMinutes ?? 600),
             remainingMinutes: Number(data.remainingMinutes ?? 0),
-          })
+          }
+          setPlanUsage(usage)
+          try {
+            window.sessionStorage.setItem(
+              SIDEBAR_PLAN_USAGE_STORAGE_KEY,
+              JSON.stringify(usage),
+            )
+          } catch {
+            // Ignore storage access errors in restricted browsers.
+          }
         }
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [user, pathname])
+  }, [user])
 
   useLayoutEffect(() => {
     const el = navScrollRef.current
@@ -297,12 +346,16 @@ export function AppShell({
             items={workspaceNav}
             pathname={pathname}
             collapsed={collapsed}
+            pendingHref={pendingHref}
+            onItemClick={handleNavItemClick}
           />
           <SidebarNavGroup
             label="Account"
             items={accountNav}
             pathname={pathname}
             collapsed={collapsed}
+            pendingHref={pendingHref}
+            onItemClick={handleNavItemClick}
           />
         </div>
 
@@ -474,6 +527,12 @@ export function AppShell({
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Sticky Top Bar */}
         <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-background/80 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+          {pendingHref !== null && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-primary animate-pulse"
+            />
+          )}
           <div className="flex min-w-0 items-center gap-3">
             {/* Mobile Drawer Trigger */}
             <div className="md:hidden">
@@ -501,6 +560,8 @@ export function AppShell({
                         items={workspaceNav}
                         pathname={pathname}
                         collapsed={false}
+                        pendingHref={pendingHref}
+                        onItemClick={handleNavItemClick}
                         isMobile
                       />
                       <SidebarNavGroup
@@ -508,6 +569,8 @@ export function AppShell({
                         items={accountNav}
                         pathname={pathname}
                         collapsed={false}
+                        pendingHref={pendingHref}
+                        onItemClick={handleNavItemClick}
                         isMobile
                       />
                     </div>

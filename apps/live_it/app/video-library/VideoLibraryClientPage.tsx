@@ -803,209 +803,224 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
           </div>
 
           {/* Media Toolbar */}
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="relative w-full lg:max-w-sm">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                placeholder="Search videos by title…"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-9 bg-card pl-9 pr-8"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                  aria-label="Clear search"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
+          <div className="space-y-3">
+            {/* Row 1: Search, Status Filters, and View Switch */}
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div className="relative w-full lg:max-w-sm">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder="Search videos by title…"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="h-9 bg-card pl-9 pr-8"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    aria-label="Clear search"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              {/* Status Filter Tabs */}
-              <div className="flex items-center gap-1 overflow-x-auto rounded-lg border border-border bg-card p-1">
-                {STATUS_TABS.map((tab) => {
-                  const active = filterStatus === tab.value
-                  const count = counts[tab.value]
-                  return (
-                    <button
-                      key={tab.value}
-                      type="button"
-                      onClick={() => setFilterStatus(tab.value)}
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors",
-                        active
-                          ? "bg-secondary text-foreground shadow-sm"
-                          : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      <span>{tab.label}</span>
-                      <span
+              <div className="flex flex-wrap items-center justify-between gap-2.5 lg:justify-end">
+                {/* Status Filter Tabs */}
+                <div className="flex items-center gap-1 overflow-x-auto rounded-lg border border-border bg-card p-1">
+                  {STATUS_TABS.map((tab) => {
+                    const active = filterStatus === tab.value
+                    const count = counts[tab.value]
+                    return (
+                      <button
+                        key={tab.value}
+                        type="button"
+                        onClick={() => setFilterStatus(tab.value)}
                         className={cn(
-                          "font-mono text-[10px] tabular-nums",
-                          active ? "text-foreground/80" : "text-muted-foreground/70",
+                          "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors",
+                          active
+                            ? "bg-secondary text-foreground shadow-sm"
+                            : "text-muted-foreground hover:text-foreground",
                         )}
                       >
-                        {count}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-
-              {/* YouTube Privacy Selector (only when YouTube OAuth is connected and YouTube destination is active) */}
-              {youtubeConnected && isYoutubeDestinationActive && (
-                <Select
-                  value={youtubePrivacy || "auto"}
-                  onValueChange={(value) =>
-                    setYoutubePrivacy(
-                      value === "auto" ? "" : (value as "public" | "unlisted" | "private"),
+                        <span>{tab.label}</span>
+                        <span
+                          className={cn(
+                            "font-mono text-[10px] tabular-nums",
+                            active ? "text-foreground/80" : "text-muted-foreground/70",
+                          )}
+                        >
+                          {count}
+                        </span>
+                      </button>
                     )
-                  }
-                >
-                  <SelectTrigger
-                    aria-label="YouTube Broadcast Privacy"
-                    className="h-9 w-auto gap-2 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground shadow-none hover:bg-secondary/60 focus:ring-1 focus:ring-primary/40"
-                  >
-                    <Youtube className="h-3.5 w-3.5 shrink-0 text-red-400" />
-                    <SelectValue placeholder="YouTube: Default" />
-                  </SelectTrigger>
-                  <SelectContent
-                    align="end"
-                    className="min-w-[180px] rounded-lg border border-border bg-card p-1 text-foreground shadow-xl"
-                  >
-                    <SelectItem
-                      value="auto"
-                      className="rounded-md px-2.5 py-2 text-xs focus:bg-secondary focus:text-foreground"
-                    >
-                      YouTube: Default
-                    </SelectItem>
-                    <SelectItem
-                      value="public"
-                      className="rounded-md px-2.5 py-2 text-xs focus:bg-secondary focus:text-foreground"
-                    >
-                      YouTube: Public
-                    </SelectItem>
-                    <SelectItem
-                      value="unlisted"
-                      className="rounded-md px-2.5 py-2 text-xs focus:bg-secondary focus:text-foreground"
-                    >
-                      YouTube: Unlisted
-                    </SelectItem>
-                    <SelectItem
-                      value="private"
-                      className="rounded-md px-2.5 py-2 text-xs focus:bg-secondary focus:text-foreground"
-                    >
-                      YouTube: Private
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              )}
+                  })}
+                </div>
 
-              {/* Brand Kit Overlay Selector */}
-              {features.overlays && overlayPresets.length > 0 && (
-                <Select
-                  value={selectedOverlayPresetId || "none"}
-                  onValueChange={(value) =>
-                    setSelectedOverlayPresetId(value === "none" ? "" : value)
-                  }
-                >
-                  <SelectTrigger
-                    aria-label="Brand Kit Overlay"
-                    className="h-9 w-auto gap-2 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground shadow-none hover:bg-secondary/60 focus:ring-1 focus:ring-primary/40"
-                  >
-                    <Layers className="h-3.5 w-3.5 shrink-0 text-primary" />
-                    <SelectValue placeholder="Overlay: None" />
-                  </SelectTrigger>
-                  <SelectContent
-                    align="end"
-                    className="min-w-[180px] rounded-lg border border-border bg-card p-1 text-foreground shadow-xl"
-                  >
-                    <SelectItem
-                      value="none"
-                      className="rounded-md px-2.5 py-2 text-xs focus:bg-secondary focus:text-foreground"
-                    >
-                      Overlay: None
-                    </SelectItem>
-                    {overlayPresets.map((preset) => (
-                      <SelectItem
-                        key={preset.id}
-                        value={preset.id}
-                        className="text-xs focus:bg-zinc-800 focus:text-zinc-100"
-                      >
-                        {preset.name}
-                        {preset.isDefault ? " (Default)" : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-
-              {/* Active Destination Pill */}
-              {features.destinations && !isKeyLoading && (
-                <Link
-                  href="/destinations"
-                  title={
-                    activeDestinations.length > 0
-                      ? `Armed: ${activeDestinations.map((d) => d.label).join(", ")}`
-                      : "Configure broadcast destinations"
-                  }
-                  className={cn(
-                    "inline-flex h-9 max-w-[220px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap transition-colors",
-                    activeDestinations.length > 0
-                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/15"
-                      : "border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/15",
-                  )}
-                >
-                  <span
+                {/* View Mode Switch */}
+                <div className="flex shrink-0 items-center rounded-lg border border-border bg-card p-1">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("grid")}
+                    aria-label="Grid view"
                     className={cn(
-                      "h-1.5 w-1.5 shrink-0 rounded-full",
-                      activeDestinations.length > 0 ? "bg-emerald-400" : "bg-amber-400",
+                      "rounded-md p-1.5 transition-colors",
+                      viewMode === "grid"
+                        ? "bg-secondary text-foreground"
+                        : "text-muted-foreground hover:text-foreground",
                     )}
-                  />
-                  <span className="truncate">
-                    {activeDestinations.length === 0
-                      ? "No Destination"
-                      : activeDestinations.length === 1
-                        ? activeDestinations[0].label
-                        : `${activeDestinations.length} Channels Armed`}
-                  </span>
-                </Link>
-              )}
-
-              {/* View Mode Switch */}
-              <div className="flex items-center rounded-lg border border-border bg-card p-1">
-                <button
-                  type="button"
-                  onClick={() => setViewMode("grid")}
-                  aria-label="Grid view"
-                  className={cn(
-                    "rounded-md p-1.5 transition-colors",
-                    viewMode === "grid"
-                      ? "bg-secondary text-foreground"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  <Grid3X3 className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode("list")}
-                  aria-label="List view"
-                  className={cn(
-                    "rounded-md p-1.5 transition-colors",
-                    viewMode === "list"
-                      ? "bg-secondary text-foreground"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  <List className="h-3.5 w-3.5" />
-                </button>
+                  >
+                    <Grid3X3 className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("list")}
+                    aria-label="List view"
+                    className={cn(
+                      "rounded-md p-1.5 transition-colors",
+                      viewMode === "list"
+                        ? "bg-secondary text-foreground"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    <List className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             </div>
+
+            {/* Row 2: Broadcast Controls (Active Destination, YouTube Privacy, Brand Kit Overlay) */}
+            {((features.destinations && !isKeyLoading) ||
+              (youtubeConnected && isYoutubeDestinationActive) ||
+              (features.overlays && overlayPresets.length > 0)) && (
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-card/60 px-3 py-2">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Broadcast Settings
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Active Destination Pill */}
+                  {features.destinations && !isKeyLoading && (
+                    <Link
+                      href="/destinations"
+                      title={
+                        activeDestinations.length > 0
+                          ? `Armed: ${activeDestinations.map((d) => d.label).join(", ")}`
+                          : "Configure broadcast destinations"
+                      }
+                      className={cn(
+                        "inline-flex h-9 max-w-[240px] items-center gap-1.5 rounded-lg border px-3 text-xs font-medium whitespace-nowrap transition-colors",
+                        activeDestinations.length > 0
+                          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/15"
+                          : "border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/15",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "h-1.5 w-1.5 shrink-0 rounded-full",
+                          activeDestinations.length > 0 ? "bg-emerald-400" : "bg-amber-400",
+                        )}
+                      />
+                      <span className="truncate">
+                        {activeDestinations.length === 0
+                          ? "No Destination"
+                          : activeDestinations.length === 1
+                            ? activeDestinations[0].label
+                            : `${activeDestinations.length} Channels Armed`}
+                      </span>
+                    </Link>
+                  )}
+
+                  {/* YouTube Privacy Selector (only when YouTube OAuth is connected and YouTube destination is active) */}
+                  {youtubeConnected && isYoutubeDestinationActive && (
+                    <Select
+                      value={youtubePrivacy || "auto"}
+                      onValueChange={(value) =>
+                        setYoutubePrivacy(
+                          value === "auto" ? "" : (value as "public" | "unlisted" | "private"),
+                        )
+                      }
+                    >
+                      <SelectTrigger
+                        aria-label="YouTube Broadcast Privacy"
+                        className="h-9 w-auto gap-2 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground shadow-none hover:bg-secondary/60 focus:ring-1 focus:ring-primary/40"
+                      >
+                        <Youtube className="h-3.5 w-3.5 shrink-0 text-red-400" />
+                        <SelectValue placeholder="YouTube: Default" />
+                      </SelectTrigger>
+                      <SelectContent
+                        align="end"
+                        className="min-w-[180px] rounded-lg border border-border bg-card p-1 text-foreground shadow-xl"
+                      >
+                        <SelectItem
+                          value="auto"
+                          className="rounded-md px-2.5 py-2 text-xs focus:bg-secondary focus:text-foreground"
+                        >
+                          YouTube: Default
+                        </SelectItem>
+                        <SelectItem
+                          value="public"
+                          className="rounded-md px-2.5 py-2 text-xs focus:bg-secondary focus:text-foreground"
+                        >
+                          YouTube: Public
+                        </SelectItem>
+                        <SelectItem
+                          value="unlisted"
+                          className="rounded-md px-2.5 py-2 text-xs focus:bg-secondary focus:text-foreground"
+                        >
+                          YouTube: Unlisted
+                        </SelectItem>
+                        <SelectItem
+                          value="private"
+                          className="rounded-md px-2.5 py-2 text-xs focus:bg-secondary focus:text-foreground"
+                        >
+                          YouTube: Private
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+
+                  {/* Brand Kit Overlay Selector */}
+                  {features.overlays && overlayPresets.length > 0 && (
+                    <Select
+                      value={selectedOverlayPresetId || "none"}
+                      onValueChange={(value) =>
+                        setSelectedOverlayPresetId(value === "none" ? "" : value)
+                      }
+                    >
+                      <SelectTrigger
+                        aria-label="Brand Kit Overlay"
+                        className="h-9 w-auto gap-2 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground shadow-none hover:bg-secondary/60 focus:ring-1 focus:ring-primary/40"
+                      >
+                        <Layers className="h-3.5 w-3.5 shrink-0 text-primary" />
+                        <SelectValue placeholder="Overlay: None" />
+                      </SelectTrigger>
+                      <SelectContent
+                        align="end"
+                        className="min-w-[180px] rounded-lg border border-border bg-card p-1 text-foreground shadow-xl"
+                      >
+                        <SelectItem
+                          value="none"
+                          className="rounded-md px-2.5 py-2 text-xs focus:bg-secondary focus:text-foreground"
+                        >
+                          Overlay: None
+                        </SelectItem>
+                        {overlayPresets.map((preset) => (
+                          <SelectItem
+                            key={preset.id}
+                            value={preset.id}
+                            className="rounded-md px-2.5 py-2 text-xs focus:bg-secondary focus:text-foreground"
+                          >
+                            {preset.name}
+                            {preset.isDefault ? " (Default)" : ""}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Videos Area */}

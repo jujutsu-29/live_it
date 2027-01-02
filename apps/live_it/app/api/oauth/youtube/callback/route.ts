@@ -158,6 +158,40 @@ export async function GET(request: NextRequest) {
           youtubeUserName: channel.handle,
         },
       })
+
+      const youtubeLabel = channel.handle
+        ? `YouTube (${channel.handle})`
+        : "YouTube Channel"
+      const existingYoutubeDest = await tx.streamDestination.findFirst({
+        where: { userId, platform: "youtube" },
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      })
+
+      if (existingYoutubeDest) {
+        await tx.streamDestination.update({
+          where: { id: existingYoutubeDest.id },
+          data: {
+            label: youtubeLabel,
+            rtmpUrl: "rtmps://a.rtmps.youtube.com:443/live2",
+            encryptedStreamKey,
+            isEnabled: true,
+            lastConnectedAt: new Date(),
+          },
+        })
+      } else {
+        await tx.streamDestination.create({
+          data: {
+            userId,
+            platform: "youtube",
+            label: youtubeLabel,
+            rtmpUrl: "rtmps://a.rtmps.youtube.com:443/live2",
+            encryptedStreamKey,
+            isEnabled: true,
+            lastConnectedAt: new Date(),
+          },
+        })
+      }
     })
 
     return redirectToProfile(origin, { youtube: "connected" })

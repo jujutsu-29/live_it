@@ -77,16 +77,16 @@ const steps = [
   },
   {
     number: "02",
-    title: "Connect YouTube & apply your brand",
+    title: "Connect channels & apply your brand",
     description:
-      "Connect your YouTube channel or add your encrypted stream key once, then layer your Brand Kit logo and live overlays.",
+      "Connect YouTube, Twitch, Kick, Facebook, LinkedIn, or any custom RTMP destination once, then layer your Brand Kit logo and live overlays.",
     icon: KeyRound,
   },
   {
     number: "03",
     title: "Schedule & launch 24/7 cloud streams",
     description:
-      "Schedule broadcasts ahead of time or launch a continuous looping YouTube stream in one click — close your laptop and stay live.",
+      "Schedule broadcasts ahead of time or launch a continuous looping multistream in one click — close your laptop and stay live.",
     icon: Radio,
   },
 ]
@@ -125,7 +125,7 @@ const features = [
     badge: "Security",
     title: "Encrypted Stream Key Protection",
     description:
-      "Connect your YouTube channel or store your stream key once — encrypted on the server and never exposed back to the browser.",
+      "Connect your channels or store your RTMP stream keys once — encrypted on the server and never exposed back to the browser.",
   },
   {
     icon: Activity,
@@ -144,9 +144,9 @@ const features = [
   {
     icon: RefreshCw,
     badge: "Stream Ready",
-    title: "One-Click YouTube Sync & Media Checks",
+    title: "Multi-Platform Sync & Media Checks",
     description:
-      "Sync your YouTube channel in one click and run automatic stream-readiness validation so every upload broadcasts cleanly.",
+      "Connect YouTube, Twitch, Kick, Facebook, LinkedIn, or RTMP in one place and run automatic stream-readiness checks on every upload.",
   },
 ]
 
@@ -174,8 +174,8 @@ export default function LandingPage() {
 
               <p className="mx-auto mt-6 max-w-2xl text-base text-muted-foreground sm:text-lg text-pretty leading-relaxed">
                 Record in your browser or upload from your library, apply custom Brand Kits and live
-                overlays, queue 24/7 looping playlists, and broadcast hands-free to YouTube Live —
-                with Twitch and multi-platform connectors rolling out next.
+                overlays, queue 24/7 looping playlists, and broadcast hands-free to YouTube,
+                Twitch, Kick, Facebook, LinkedIn, and custom RTMP destinations.
               </p>
 
               <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -240,7 +240,7 @@ export default function LandingPage() {
                       { label: "Studio", active: false, visible: featureFlags.studio },
                       { label: "Overlays", active: false, visible: featureFlags.overlays },
                       { label: "Stream Health", active: false, visible: featureFlags.streamHealth },
-                      { label: "YouTube Key", active: false, visible: true },
+                      { label: "Destinations", active: false, visible: true },
                     ]
                       .filter((item) => item.visible)
                       .map((item) => (
@@ -269,7 +269,7 @@ export default function LandingPage() {
                             LIVE · LOOP
                           </span>
                           <span className="rounded bg-black/60 px-2 py-0.5 font-mono text-[10px] text-zinc-300">
-                            YouTube Live
+                            Multi-Platform
                           </span>
                         </div>
                         <div className="relative flex flex-col items-center justify-center gap-2 text-center my-auto">
@@ -281,7 +281,7 @@ export default function LandingPage() {
                           </p>
                         </div>
                         <div className="relative flex items-center justify-between text-[11px] font-mono text-zinc-400">
-                          <span>Cloud Loop · YouTube</span>
+                          <span>Cloud Loop · YT, Twitch, Kick</span>
                           <span className="inline-flex items-center gap-1 text-emerald-400">
                             <ShieldCheck className="h-3 w-3" /> Key Protected
                           </span>
@@ -302,7 +302,7 @@ export default function LandingPage() {
                           </div>
                           <div className="flex items-center justify-between pt-0.5">
                             <span className="font-mono text-[10px] text-muted-foreground">
-                              YouTube Live
+                              YouTube · Twitch · Kick
                             </span>
                             <span className="inline-flex items-center gap-1 rounded bg-destructive/15 px-2 py-0.5 text-[10px] font-medium text-rose-300">
                               <Square className="h-2.5 w-2.5" /> Stop Live
@@ -467,7 +467,8 @@ export default function LandingPage() {
             </h2>
             <p className="mx-auto mt-4 max-w-xl text-base text-muted-foreground">
               Create your free account, record or upload a video, apply your Brand Kit and overlays,
-              and broadcast continuously to YouTube Live without leaving your computer on.
+              and broadcast continuously to YouTube, Twitch, Kick, and custom RTMP without leaving
+              your computer on.
             </p>
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <Button asChild size="lg" className="w-full sm:w-auto px-8">

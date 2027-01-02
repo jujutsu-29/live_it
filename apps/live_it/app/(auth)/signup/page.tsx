@@ -99,7 +99,7 @@ function SignUpContent() {
             Create your studio
           </h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
-            Start broadcasting pre-recorded videos 24/7 to YouTube.
+            Start broadcasting 24/7 to YouTube, Twitch, Kick, and more.
           </p>
         </div>
 
@@ -162,7 +162,7 @@ function SignUpContent() {
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-              Secure YouTube stream key protection
+              Encrypted stream keys for YouTube, Twitch, Kick &amp; RTMP
             </li>
           </ul>
 

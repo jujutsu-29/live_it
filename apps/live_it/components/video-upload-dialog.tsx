@@ -295,7 +295,7 @@ export function VideoUploadDialog({ open, onOpenChange, onUploadSuccess }: Video
             Upload Video Asset
           </DialogTitle>
           <DialogDescription className="text-xs">
-            Direct encrypted upload to cloud storage for 24/7 YouTube broadcasting.
+            Direct encrypted upload to cloud storage for 24/7 multi-platform broadcasting.
           </DialogDescription>
         </DialogHeader>
 

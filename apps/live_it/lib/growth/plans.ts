@@ -35,7 +35,7 @@ export const PLAN_ENTITLEMENTS: Record<PlanId, PlanEntitlements> = {
   free: {
     id: "free",
     name: "Free",
-    tagline: "Try 24/7 cloud streaming to YouTube with 10 free broadcast hours included per channel.",
+    tagline: "Try 24/7 cloud streaming to YouTube, Twitch, Kick, or custom RTMP with 10 free broadcast hours included per channel.",
     monthlyPriceUsd: 0,
     maxVideos: 10,
     maxUploadBytes: 2 * GB,
@@ -75,7 +75,7 @@ export const PLAN_ENTITLEMENTS: Record<PlanId, PlanEntitlements> = {
     viewerEmailReminders: true,
     highlights: [
       "750 hrs/mo Full HD 1080p streaming (1 continuous 24/7 channel)",
-      "Up to 2 active destinations (YouTube, Twitch, or RTMP)",
+      "Up to 2 active destinations (YouTube, Twitch, Kick, Facebook, LinkedIn, or RTMP)",
       "100 GB media storage (up to 50 videos, 5 GB/file)",
       "24/7 cloud playlists & automated stream scheduling",
       "Brand Kits, live overlays & stream health auto-recovery",
@@ -100,7 +100,7 @@ export const PLAN_ENTITLEMENTS: Record<PlanId, PlanEntitlements> = {
     viewerEmailReminders: true,
     highlights: [
       "2,250 hrs/mo across up to 3 concurrent 24/7 channels (1080p)",
-      "Up to 5 active multistream destinations (YouTube, Twitch, RTMP)",
+      "Up to 5 active multistream destinations (YouTube, Twitch, Kick, Facebook, LinkedIn, RTMP)",
       "500 GB media storage (up to 200 videos, 10 GB/file)",
       "Reusable Brand Kits, logo watermarks & countdowns",
       "Browser Studio recordings & live health telemetry",

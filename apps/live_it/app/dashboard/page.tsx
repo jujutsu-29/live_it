@@ -241,7 +241,7 @@ export default function DashboardPage() {
     <AuthGuard>
       <AppShell
         title="Dashboard"
-        description="Live overview of your videos, broadcast status, and YouTube destination."
+        description="Live overview of your videos, broadcast status, and connected destinations."
         headerActions={
           <Button asChild size="sm" className="h-8 gap-1.5">
             <Link href="/video-library">
@@ -425,7 +425,7 @@ export default function DashboardPage() {
               <Button asChild variant="outline" size="sm" className="bg-transparent">
                 <Link href="/profile">
                   <KeyRound className="mr-2 h-4 w-4" />
-                  Configure YouTube Key
+                  Configure Destinations
                 </Link>
               </Button>
             </CardContent>

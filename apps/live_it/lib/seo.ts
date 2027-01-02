@@ -8,12 +8,14 @@ export const SITE_URL = (
 export const SITE_NAME = "PermaRelay"
 export const SITE_TITLE = "PermaRelay — Always-On 24/7 Cloud Broadcast Studio"
 export const SITE_DESCRIPTION =
-  "Always-on 24/7 cloud broadcast studio for YouTube Live. Record in your browser or upload videos, apply custom Brand Kits and live overlays, queue 24/7 looping playlists, schedule hands-free broadcasts, and monitor stream health automatically."
+  "Always-on 24/7 cloud broadcast studio for YouTube, Twitch, Kick, Facebook, LinkedIn, and custom RTMP. Record in your browser or upload videos, apply custom Brand Kits and live overlays, queue 24/7 looping playlists, schedule hands-free broadcasts, and monitor stream health automatically."
 
 export const SITE_KEYWORDS = [
   "always-on cloud broadcast studio",
   "24/7 cloud broadcast studio",
-  "24/7 YouTube live streaming",
+  "24/7 multi-platform live streaming",
+  "24/7 YouTube, Twitch, and Kick streaming",
+  "custom RTMP cloud streaming",
   "cloud playlists and loop channels",
   "browser streaming studio",
   "live stream overlays and brand kits",

@@ -97,9 +97,21 @@ export interface NormalizedBillingEvent {
   rawHash: string
 }
 
+export interface RazorpaySubscriptionCheckoutConfig {
+  keyId: string
+  subscriptionId: string
+  prefill: {
+    name?: string
+    email?: string
+    contact?: string
+  }
+}
+
 export interface CheckoutSessionInput {
   userId: string
+  userName?: string | null
   userEmail?: string | null
+  userPhone?: string | null
   provider: BillingProvider
   planId: Exclude<PlanId, "free">
   successUrl: string
@@ -115,6 +127,7 @@ export interface CheckoutSessionResult {
   planId: Exclude<PlanId, "free">
   currency: BillingCurrency
   amount: number
+  razorpayCheckout?: RazorpaySubscriptionCheckoutConfig
 }
 
 export interface PortalSessionInput {
@@ -198,6 +211,11 @@ export const checkoutRequestSchema = z.object({
     message: "Please choose Creator or Pro Studio to start checkout.",
   }),
   provider: z.enum(BILLING_PROVIDERS).default("razorpay"),
+  customerPhone: z
+    .string()
+    .trim()
+    .regex(/^\+?[0-9]{10,15}$/, "Enter a valid mobile number (10-15 digits).")
+    .optional(),
   successUrl: z.string().url().optional(),
   cancelUrl: z.string().url().optional(),
 })

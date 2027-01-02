@@ -39,7 +39,9 @@ export async function POST(req: Request) {
   try {
     const checkout = await createCheckoutSession({
       userId,
+      userName: session.user?.name ?? null,
       userEmail: session.user?.email ?? null,
+      userPhone: parsed.data.customerPhone ?? null,
       provider: parsed.data.provider,
       planId: parsed.data.planId,
       successUrl,

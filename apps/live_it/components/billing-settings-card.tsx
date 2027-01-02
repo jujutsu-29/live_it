@@ -16,6 +16,7 @@ import { formatStorageBytes } from "@/lib/growth/plans"
 import type {
   BillingProvider,
   BillingSummaryResponse,
+  RazorpaySubscriptionCheckoutConfig,
 } from "@/lib/billing/types"
 import type { PlanId } from "@/lib/growth/plans"
 import { Badge } from "@/components/ui/badge"
@@ -56,6 +57,36 @@ function statusLabel(status: string, cancelAtPeriodEnd: boolean): {
     default:
       return { label: "Free plan", variant: "secondary" }
   }
+}
+
+type RazorpayCheckoutConstructor = new (options: Record<string, unknown>) => {
+  open: () => void
+}
+
+function getRazorpayConstructor(): RazorpayCheckoutConstructor | undefined {
+  if (typeof window === "undefined") return undefined
+  return (window as unknown as { Razorpay?: RazorpayCheckoutConstructor }).Razorpay
+}
+
+let razorpayScriptPromise: Promise<boolean> | null = null
+
+function loadRazorpayCheckoutScript(): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false)
+  if (getRazorpayConstructor()) return Promise.resolve(true)
+  if (razorpayScriptPromise) return razorpayScriptPromise
+
+  razorpayScriptPromise = new Promise((resolve) => {
+    const script = document.createElement("script")
+    script.src = "https://checkout.razorpay.com/v1/checkout.js"
+    script.async = true
+    script.onload = () => resolve(Boolean(getRazorpayConstructor()))
+    script.onerror = () => {
+      razorpayScriptPromise = null
+      resolve(false)
+    }
+    document.body.appendChild(script)
+  })
+  return razorpayScriptPromise
 }
 
 export function BillingSettingsCard() {
@@ -108,7 +139,12 @@ export function BillingSettingsCard() {
         body: JSON.stringify({ planId, provider }),
       })
       const payload = (await res.json().catch(() => ({}))) as {
-        checkout?: { url: string; mode: "test" | "live"; executionMode: "live_api" | "mock" }
+        checkout?: {
+          url: string
+          mode: "test" | "live"
+          executionMode: "live_api" | "mock"
+          razorpayCheckout?: RazorpaySubscriptionCheckoutConfig
+        }
         error?: string
       }
       if (!res.ok || !payload.checkout) {
@@ -125,6 +161,32 @@ export function BillingSettingsCard() {
           text: `Test checkout session created for ${planId === "pro_studio" ? "Pro Studio" : "Creator"} via ${provider === "razorpay" ? "Razorpay (INR)" : "Stripe (USD)"}. No card was charged.`,
         })
         return
+      }
+
+      if (provider === "razorpay" && payload.checkout.razorpayCheckout) {
+        const sdkLoaded = await loadRazorpayCheckoutScript()
+        const RazorpayCtor = getRazorpayConstructor()
+        if (sdkLoaded && RazorpayCtor) {
+          const rzpConfig = payload.checkout.razorpayCheckout
+          const planLabel = planId === "pro_studio" ? "Pro Studio" : "Creator"
+          const rzp = new RazorpayCtor({
+            key: rzpConfig.keyId,
+            subscription_id: rzpConfig.subscriptionId,
+            name: "PermaRelay",
+            description: `${planLabel} Plan (Monthly AutoPay)`,
+            prefill: rzpConfig.prefill,
+            theme: { color: "#10b981" },
+            handler: () => {
+              setMessage({
+                kind: "success",
+                text: `Your ${planLabel} subscription mandate was authorized. Refreshing your plan limits...`,
+              })
+              void loadBilling()
+            },
+          })
+          rzp.open()
+          return
+        }
       }
 
       window.location.href = payload.checkout.url
@@ -387,9 +449,17 @@ export function BillingSettingsCard() {
             ) : null}
             <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-zinc-500">
               <ShieldCheck className="h-3.5 w-3.5" />
-              {provider === "razorpay" ? "UPI, cards & netbanking" : "Global cards"}
+              {provider === "razorpay" ? "UPI AutoPay, cards & netbanking" : "Global cards"}
             </span>
           </div>
+
+          {provider === "razorpay" ? (
+            <p className="rounded-lg border border-zinc-800/80 bg-zinc-900/50 px-3.5 py-2.5 text-xs text-zinc-400">
+              RBI recurring-payment (AutoPay) rules require both an email address and a mobile
+              number for 24-hour pre-debit alerts. Your PermaRelay account email is prefilled
+              automatically; enter your mobile number once during Razorpay mandate setup.
+            </p>
+          ) : null}
         </CardContent>
       </Card>
 

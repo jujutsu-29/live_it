@@ -454,6 +454,21 @@ function makeDeterministicId(prefix: string): string {
   return `${prefix}_${randomBytes(8).toString("hex")}`
 }
 
+function buildRazorpayPrefill(input: Pick<CheckoutSessionInput, "userName" | "userEmail" | "userPhone">): {
+  name?: string
+  email?: string
+  contact?: string
+} {
+  const prefill: { name?: string; email?: string; contact?: string } = {}
+  const name = input.userName?.trim()
+  const email = input.userEmail?.trim()
+  const contact = input.userPhone?.trim()
+  if (name) prefill.name = name
+  if (email) prefill.email = email
+  if (contact) prefill.contact = contact
+  return prefill
+}
+
 export async function createCheckoutSession(
   input: CheckoutSessionInput,
   env: BillingEnv = process.env,
@@ -463,6 +478,7 @@ export async function createCheckoutSession(
   const currency = getCurrencyForProvider(input.provider)
   const pricing = PLAN_PRICING[input.planId]
   const amount = currency === "INR" ? pricing.inrMonthly : pricing.usdMonthly
+  const prefill = buildRazorpayPrefill(input)
 
   if (executionMode === "mock") {
     const sessionId = makeDeterministicId(`cs_${input.provider}_test`)
@@ -476,6 +492,15 @@ export async function createCheckoutSession(
       planId: input.planId,
       currency,
       amount,
+      ...(input.provider === "razorpay"
+        ? {
+            razorpayCheckout: {
+              keyId: "rzp_test_mock",
+              subscriptionId: sessionId,
+              prefill,
+            },
+          }
+        : {}),
     }
   }
 
@@ -490,6 +515,10 @@ export async function createCheckoutSession(
     const keyId = env.RAZORPAY_KEY_ID!.trim()
     const keySecret = env.RAZORPAY_KEY_SECRET!.trim()
     const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString("base64")
+    const notifyInfo: { notify_email?: string; notify_phone?: string } = {}
+    if (prefill.email) notifyInfo.notify_email = prefill.email
+    if (prefill.contact) notifyInfo.notify_phone = prefill.contact
+
     const response = await fetch("https://api.razorpay.com/v1/subscriptions", {
       method: "POST",
       headers: {
@@ -500,6 +529,7 @@ export async function createCheckoutSession(
         plan_id: providerPlanId,
         total_count: 120,
         customer_notify: 1,
+        ...(Object.keys(notifyInfo).length > 0 ? { notify_info: notifyInfo } : {}),
         notes: {
           userId: input.userId,
           planId: input.planId,
@@ -520,6 +550,11 @@ export async function createCheckoutSession(
       planId: input.planId,
       currency: "INR",
       amount,
+      razorpayCheckout: {
+        keyId,
+        subscriptionId: data.id,
+        prefill,
+      },
     }
   }
 

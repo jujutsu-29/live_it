@@ -406,3 +406,79 @@ test("subscription lifecycle handles upgrade, past_due grace, downgrade, and can
   assert.equal(cancelAtEnd.ok, true)
   assert.equal(cancelAtEnd.subscription?.cancelAtPeriodEnd, true)
 })
+
+test("Razorpay checkout prefills available account contact details without dummy fallbacks (#89)", async () => {
+  // Mock/test mode without saved contact details -> empty prefill, never dummy values
+  const noContact = await createCheckoutSession(
+    {
+      userId: "u_no_contact",
+      provider: "razorpay",
+      planId: "creator",
+      successUrl: "https://permarelay.co.in/billing",
+      cancelUrl: "https://permarelay.co.in/billing?checkout=canceled",
+    },
+    {},
+  )
+  assert.deepEqual(noContact.razorpayCheckout?.prefill, {})
+
+  // Mock/test mode with account name + email (no phone) -> prefills name & email only
+  const withEmail = await createCheckoutSession(
+    {
+      userId: "u_email",
+      userName: "Raj Creator",
+      userEmail: "raj@permarelay.co.in",
+      provider: "razorpay",
+      planId: "creator",
+      successUrl: "https://permarelay.co.in/billing",
+      cancelUrl: "https://permarelay.co.in/billing?checkout=canceled",
+    },
+    {},
+  )
+  assert.deepEqual(withEmail.razorpayCheckout?.prefill, {
+    name: "Raj Creator",
+    email: "raj@permarelay.co.in",
+  })
+
+  // Live API payload includes notify_info only for supplied real fields and returns razorpayCheckout
+  let capturedBody = null
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (_url, init) => {
+    capturedBody = JSON.parse(String(init?.body ?? "{}"))
+    return new Response(
+      JSON.stringify({ id: "sub_rzp_live_1", short_url: "https://rzp.io/i/test123" }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    )
+  }
+  try {
+    const liveRes = await createCheckoutSession(
+      {
+        userId: "u_live",
+        userName: "Raj Creator",
+        userEmail: "raj@permarelay.co.in",
+        userPhone: "+919876543210",
+        provider: "razorpay",
+        planId: "pro_studio",
+        successUrl: "https://permarelay.co.in/billing",
+        cancelUrl: "https://permarelay.co.in/billing?checkout=canceled",
+      },
+      {
+        RAZORPAY_KEY_ID: "rzp_test_123456",
+        RAZORPAY_KEY_SECRET: "secret_test_123456",
+        RAZORPAY_PLAN_PRO_STUDIO_MONTHLY: "plan_pro_123",
+      },
+    )
+    assert.deepEqual(capturedBody?.notify_info, {
+      notify_email: "raj@permarelay.co.in",
+      notify_phone: "+919876543210",
+    })
+    assert.equal(liveRes.razorpayCheckout?.keyId, "rzp_test_123456")
+    assert.equal(liveRes.razorpayCheckout?.subscriptionId, "sub_rzp_live_1")
+    assert.deepEqual(liveRes.razorpayCheckout?.prefill, {
+      name: "Raj Creator",
+      email: "raj@permarelay.co.in",
+      contact: "+919876543210",
+    })
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

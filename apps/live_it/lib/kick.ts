@@ -282,10 +282,22 @@ export async function fetchKickStreamKey(
   }
 
   const candidateUrl = (channel?.stream?.url ?? channel?.stream_url ?? "").trim()
-  const rtmpUrl =
-    candidateUrl && (candidateUrl.startsWith("rtmp://") || candidateUrl.startsWith("rtmps://"))
-      ? candidateUrl
-      : KICK_DEFAULT_RTMP_URL
+  let rtmpUrl = KICK_DEFAULT_RTMP_URL
+  if (
+    candidateUrl &&
+    (candidateUrl.startsWith("rtmp://") || candidateUrl.startsWith("rtmps://"))
+  ) {
+    try {
+      const parsed = new URL(candidateUrl)
+      const cleanPath = parsed.pathname.replace(/\/+$/, "")
+      rtmpUrl =
+        cleanPath === "" || cleanPath === "/"
+          ? `${parsed.protocol}//${parsed.host}/app`
+          : candidateUrl.replace(/\/+$/, "")
+    } catch {
+      rtmpUrl = candidateUrl.replace(/\/+$/, "")
+    }
+  }
 
   return {
     streamKey,

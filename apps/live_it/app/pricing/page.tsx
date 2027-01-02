@@ -1,7 +1,8 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useSession } from "next-auth/react"
 import { CheckCircle2, Sparkles } from "lucide-react"
 import { AppShell } from "@/components/app-shell"
@@ -9,12 +10,15 @@ import { BrandLogo } from "@/components/brand-logo"
 import { Navigation } from "@/components/navigation"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { PLAN_PRICING } from "@/lib/billing/types"
 import { features } from "@/lib/features"
+import { PLAN_ENTITLEMENTS, PLAN_IDS, type PlanId } from "@/lib/growth/plans"
 import { cn } from "@/lib/utils"
 
 type Currency = "INR" | "USD"
 
 interface PricingTier {
+  id: PlanId
   name: string
   inrPrice: string
   usdPrice: string
@@ -25,72 +29,33 @@ interface PricingTier {
   featured: boolean
   isPaid: boolean
   badge?: string
-  features: string[]
+  features: readonly string[]
 }
 
-const allTiers: PricingTier[] = [
-  {
-    name: "Free",
-    inrPrice: "₹0",
-    usdPrice: "$0",
+const allTiers: PricingTier[] = PLAN_IDS.map((id) => {
+  const entitlement = PLAN_ENTITLEMENTS[id]
+  const pricing = PLAN_PRICING[id]
+  const isPaid = id !== "free"
+  return {
+    id,
+    name: entitlement.name,
+    inrPrice: pricing.inrDisplay,
+    usdPrice: pricing.usdDisplay,
     period: "/mo",
-    description:
-      "Try 24/7 cloud streaming to YouTube with 10 free broadcast hours included per channel.",
-    cta: "Start Free",
+    description: entitlement.tagline,
+    cta: id === "free" ? "Start Free" : `Get ${entitlement.name}`,
     href: "/signup",
-    featured: !features.paidPlans,
-    isPaid: false,
-    badge: !features.paidPlans ? "Open Beta" : undefined,
-    features: [
-      "10 hours free cloud streaming trial",
-      "1 active YouTube Live channel",
-      "Cloud video library & Browser Studio",
-      "Encrypted stream key protection",
-      "One-click YouTube channel sync",
-    ],
-  },
-  {
-    name: "Creator",
-    inrPrice: "₹1,499",
-    usdPrice: "$19",
-    period: "/mo",
-    description:
-      "For creators running continuous 24/7 ambient, music, study, or scheduled rerun channels.",
-    cta: "Get Creator",
-    href: "/signup",
-    featured: true,
-    isPaid: true,
-    badge: "Most Popular",
-    features: [
-      "Full HD 1080p 24/7 cloud streaming (up to 750 hrs/mo)",
-      "24/7 cloud playlists & continuous loop channels",
-      "Automated stream scheduling (hands-free start & stop)",
-      "Brand Kits & live overlays (logo, lower-thirds, ticker)",
-      "Live stream health monitoring & auto-recovery",
-      "Shareable countdown pages without PermaRelay branding",
-    ],
-  },
-  {
-    name: "Pro Studio",
-    inrPrice: "₹3,999",
-    usdPrice: "$49",
-    period: "/mo",
-    description:
-      "High-capacity cloud studio for agencies, radio networks, and multi-channel creators.",
-    cta: "Get Pro Studio",
-    href: "/signup",
-    featured: false,
-    isPaid: true,
-    features: [
-      "Multiple concurrent 24/7 cloud channels",
-      "Expanded cloud video library & storage quota",
-      "Reusable Brand Kits, logo watermarks & countdowns",
-      "Browser Studio recordings saved straight to cloud library",
-      "Real-time broadcast health telemetry & alerts",
-      "Priority email support (24h response SLA)",
-    ],
-  },
-]
+    featured: id === "free" ? !features.paidPlans : id === "creator",
+    isPaid,
+    badge:
+      id === "free" && !features.paidPlans
+        ? "Open Beta"
+        : id === "creator"
+          ? "Most Popular"
+          : undefined,
+    features: entitlement.highlights,
+  }
+})
 
 const visibleTiers = allTiers.filter((tier) => !tier.isPaid || features.paidPlans)
 
@@ -266,7 +231,31 @@ function PricingContent({ isSignedIn }: { isSignedIn: boolean }) {
 
 export default function PricingPage() {
   const { data: session } = useSession()
+  const router = useRouter()
   const isSignedIn = Boolean(session?.user)
+
+  useEffect(() => {
+    if (isSignedIn && features.billing) {
+      router.replace("/billing")
+    }
+  }, [isSignedIn, router])
+
+  if (isSignedIn && features.billing) {
+    return (
+      <AppShell
+        title="Billing & Plans"
+        description="Redirecting to your Billing & Plans workspace..."
+      >
+        <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
+          Opening your{" "}
+          <Link href="/billing" className="text-foreground underline underline-offset-4">
+            Billing &amp; Plans
+          </Link>{" "}
+          page...
+        </div>
+      </AppShell>
+    )
+  }
 
   if (isSignedIn) {
     return (

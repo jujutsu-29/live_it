@@ -74,7 +74,7 @@ const allWorkspaceNav: NavItem[] = [
   { name: "Stream Health", href: "/health", icon: Activity, feature: "streamHealth" },
   { name: "Growth Toolkit", href: "/growth", icon: Megaphone, feature: "creatorGrowth" },
   { name: "Analytics", href: "/analytics", icon: BarChart3, feature: "audienceAnalytics" },
-  { name: "Billing", href: "/billing", icon: CreditCard, feature: "billing" },
+  { name: "Billing & Plans", href: "/billing", icon: CreditCard, feature: "billing" },
   { name: "AI Clips", href: "/clips", icon: Scissors, feature: "aiPostProd" },
   { name: "Team", href: "/team", icon: Users, feature: "teamWorkspaces" },
   { name: "Private Webinars", href: "/webinars", icon: Lock, feature: "privateWebinars" },
@@ -90,7 +90,7 @@ const workspaceNav: NavItem[] = allWorkspaceNav.filter(
 const accountNav: NavItem[] = [
   { name: "Destinations & Profile", href: "/profile", icon: KeyRound },
   { name: "Settings", href: "/settings", icon: Settings },
-  { name: "Plans & Pricing", href: "/pricing", icon: Sparkles },
+  ...(!features.billing ? [{ name: "Plans & Pricing", href: "/pricing", icon: Sparkles }] : []),
 ]
 
 export interface AppShellProps {

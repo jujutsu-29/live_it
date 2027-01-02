@@ -9,6 +9,95 @@ import { startStreaming, type StreamTarget } from "./stream.js";
 import type { WorkerOverlayConfig } from "./overlays/ffmpeg-filters.js";
 
 const MAX_WATERMARK_BYTES = 2 * 1024 * 1024;
+const FREE_MINUTES_LIMIT = 600;
+const USAGE_TICK_MS = 60_000;
+const MIN_FLUSH_MS = 15_000;
+
+type QuotaDelegate = {
+  upsert(args: {
+    where: { quotaKey: string };
+    create: {
+      quotaKey: string;
+      keyType: string;
+      freeMinutesUsed: number;
+      paidMinutesUsed: number;
+      lastUserId: string;
+      lastStreamedAt: Date;
+    };
+    update: {
+      freeMinutesUsed?: { increment: number };
+      paidMinutesUsed?: { increment: number };
+      lastUserId: string;
+      lastStreamedAt: Date;
+    };
+    select: { freeMinutesUsed: true };
+  }): Promise<{ freeMinutesUsed: number }>;
+};
+
+type SubscriptionDelegate = {
+  findUnique(args: {
+    where: { userId: string };
+    select: { status: true; planId: true };
+  }): Promise<{ status: string; planId: string } | null>;
+};
+
+function getQuotaDelegate(): QuotaDelegate | undefined {
+  return (db as unknown as { channelQuotaUsage?: QuotaDelegate })
+    .channelQuotaUsage;
+}
+
+function getSubscriptionDelegate(): SubscriptionDelegate | undefined {
+  return (db as unknown as { subscription?: SubscriptionDelegate })
+    .subscription;
+}
+
+async function recordElapsedMinutes(
+  userId: string,
+  minutes: number,
+  isPaid: boolean,
+  youtubeChannelId: string | null,
+): Promise<number> {
+  if (minutes <= 0) return 0;
+  const quota = getQuotaDelegate();
+  if (!quota) return 0;
+  const targets: Array<{ quotaKey: string; keyType: string }> = [
+    { quotaKey: `user:${userId}`, keyType: "user" },
+  ];
+  if (youtubeChannelId) {
+    targets.push({ quotaKey: `youtube:${youtubeChannelId}`, keyType: "youtube" });
+  }
+  const now = new Date();
+  let maxFreeMinutesUsed = 0;
+  for (const { quotaKey, keyType } of targets) {
+    try {
+      const row = await quota.upsert({
+        where: { quotaKey },
+        create: {
+          quotaKey,
+          keyType,
+          freeMinutesUsed: isPaid ? 0 : minutes,
+          paidMinutesUsed: isPaid ? minutes : 0,
+          lastUserId: userId,
+          lastStreamedAt: now,
+        },
+        update: {
+          ...(isPaid
+            ? { paidMinutesUsed: { increment: minutes } }
+            : { freeMinutesUsed: { increment: minutes } }),
+          lastUserId: userId,
+          lastStreamedAt: now,
+        },
+        select: { freeMinutesUsed: true },
+      });
+      if (!isPaid && row.freeMinutesUsed > maxFreeMinutesUsed) {
+        maxFreeMinutesUsed = row.freeMinutesUsed;
+      }
+    } catch {
+      // Transient DB hiccups must never crash an active broadcast.
+    }
+  }
+  return maxFreeMinutesUsed;
+}
 
 function isSafeHttpsWatermarkUrl(raw: string): boolean {
   try {
@@ -97,6 +186,12 @@ async function run(entry: RunningJob) {
   const files: string[] = [];
   let timeout: NodeJS.Timeout | undefined;
   let check: NodeJS.Timeout | undefined;
+  let usageTimer: NodeJS.Timeout | undefined;
+  let usageTicking = false;
+  let usageTicks = 0;
+  let streamStartedAt: number | undefined;
+  let lastUsageTickAt: number | undefined;
+  let usageMeta: { isPaid: boolean; youtubeChannelId: string | null } | undefined;
   let checking = false;
   let timedOut = false;
   try {
@@ -236,6 +331,54 @@ async function run(entry: RunningJob) {
         where: { id: job.broadcastId },
         data: { status: "streaming" },
       });
+    let isPaid = false;
+    let youtubeChannelId: string | null = null;
+    try {
+      const subscriptionDelegate = getSubscriptionDelegate();
+      const [subscription, ytAccount] = await Promise.all([
+        subscriptionDelegate
+          ? subscriptionDelegate.findUnique({
+              where: { userId: job.userId },
+              select: { status: true, planId: true },
+            })
+          : Promise.resolve(null),
+        db.account.findFirst({
+          where: { userId: job.userId, provider: "youtube-live" },
+          select: { providerAccountId: true },
+        }),
+      ]);
+      isPaid =
+        Boolean(subscription) &&
+        (subscription!.status === "active" ||
+          subscription!.status === "trialing") &&
+        subscription!.planId !== "free";
+      youtubeChannelId = ytAccount?.providerAccountId ?? null;
+    } catch {
+      // Default to free tier / no channel key if lookup fails transiently.
+    }
+    streamStartedAt = Date.now();
+    lastUsageTickAt = streamStartedAt;
+    usageMeta = { isPaid, youtubeChannelId };
+    usageTimer = setInterval(async () => {
+      if (usageTicking || abort.signal.aborted) return;
+      usageTicking = true;
+      try {
+        lastUsageTickAt = Date.now();
+        usageTicks += 1;
+        const freeUsed = await recordElapsedMinutes(
+          job.userId,
+          1,
+          isPaid,
+          youtubeChannelId,
+        );
+        if (!isPaid && freeUsed >= FREE_MINUTES_LIMIT) {
+          abort.abort();
+          entry.child?.kill("SIGKILL");
+        }
+      } finally {
+        usageTicking = false;
+      }
+    }, USAGE_TICK_MS);
     await exited;
     if (!abort.signal.aborted)
       await db.video.updateMany({
@@ -254,6 +397,28 @@ async function run(entry: RunningJob) {
   } finally {
     if (check) clearInterval(check);
     check = undefined;
+    if (usageTimer) clearInterval(usageTimer);
+    usageTimer = undefined;
+    if (streamStartedAt !== undefined && usageMeta) {
+      const now = Date.now();
+      const elapsedMs = now - streamStartedAt;
+      const remainingMs = now - (lastUsageTickAt ?? streamStartedAt);
+      if (
+        remainingMs >= MIN_FLUSH_MS ||
+        (elapsedMs >= MIN_FLUSH_MS && usageTicks === 0)
+      ) {
+        const minutesToFlush = Math.max(
+          1,
+          Math.round(remainingMs / USAGE_TICK_MS),
+        );
+        await recordElapsedMinutes(
+          job.userId,
+          minutesToFlush,
+          usageMeta.isPaid,
+          usageMeta.youtubeChannelId,
+        );
+      }
+    }
     if (timeout) clearTimeout(timeout);
     if (job.endsAt && abort.signal.aborted && entry.child)
       await db.video

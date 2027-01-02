@@ -234,39 +234,50 @@ export function AppShell({
             limitMinutes: Number(parsed.limitMinutes ?? 600),
             remainingMinutes: Number(parsed.remainingMinutes ?? 0),
           })
-          return
         }
       }
     } catch {
       // Ignore storage access errors in restricted browsers.
     }
     let cancelled = false
-    fetch("/api/quotas/status", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data && typeof data.planName === "string") {
-          const usage: SidebarPlanUsage = {
-            planId: String(data.planId ?? "free"),
-            planName: data.planName,
-            isPaidActive: Boolean(data.isPaidActive),
-            usedMinutes: Number(data.usedMinutes ?? 0),
-            limitMinutes: Number(data.limitMinutes ?? 600),
-            remainingMinutes: Number(data.remainingMinutes ?? 0),
+    const refreshPlanUsage = () => {
+      fetch("/api/quotas/status", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!cancelled && data && typeof data.planName === "string") {
+            const usage: SidebarPlanUsage = {
+              planId: String(data.planId ?? "free"),
+              planName: data.planName,
+              isPaidActive: Boolean(data.isPaidActive),
+              usedMinutes: Number(data.usedMinutes ?? 0),
+              limitMinutes: Number(data.limitMinutes ?? 600),
+              remainingMinutes: Number(data.remainingMinutes ?? 0),
+            }
+            setPlanUsage(usage)
+            try {
+              window.sessionStorage.setItem(
+                SIDEBAR_PLAN_USAGE_STORAGE_KEY,
+                JSON.stringify(usage),
+              )
+            } catch {
+              // Ignore storage access errors in restricted browsers.
+            }
           }
-          setPlanUsage(usage)
-          try {
-            window.sessionStorage.setItem(
-              SIDEBAR_PLAN_USAGE_STORAGE_KEY,
-              JSON.stringify(usage),
-            )
-          } catch {
-            // Ignore storage access errors in restricted browsers.
-          }
-        }
-      })
-      .catch(() => {})
+        })
+        .catch(() => {})
+    }
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        refreshPlanUsage()
+      }
+    }
+    refreshPlanUsage()
+    window.addEventListener("focus", refreshPlanUsage)
+    document.addEventListener("visibilitychange", handleVisibilityChange)
     return () => {
       cancelled = true
+      window.removeEventListener("focus", refreshPlanUsage)
+      document.removeEventListener("visibilitychange", handleVisibilityChange)
     }
   }, [user])
 
@@ -408,8 +419,9 @@ export function AppShell({
                 />
               </div>
               <p className="mt-1 font-mono text-[10px] tabular-nums text-muted-foreground">
-                {(planUsage.usedMinutes / 60).toFixed(1)} /{" "}
-                {Math.round(planUsage.limitMinutes / 60)} hrs used
+                {planUsage.usedMinutes < 60
+                  ? `${Math.round(planUsage.usedMinutes)} min / ${Math.round(planUsage.limitMinutes / 60)} hrs used`
+                  : `${(planUsage.usedMinutes / 60).toFixed(1)} / ${Math.round(planUsage.limitMinutes / 60)} hrs used`}
               </p>
             </Link>
           </div>

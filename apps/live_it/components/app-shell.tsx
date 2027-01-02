@@ -419,9 +419,23 @@ export function AppShell({
                 />
               </div>
               <p className="mt-1 font-mono text-[10px] tabular-nums text-muted-foreground">
-                {planUsage.usedMinutes < 60
-                  ? `${Math.round(planUsage.usedMinutes)} min / ${Math.round(planUsage.limitMinutes / 60)} hrs used`
-                  : `${(planUsage.usedMinutes / 60).toFixed(1)} / ${Math.round(planUsage.limitMinutes / 60)} hrs used`}
+                {(() => {
+                  if (planUsage.limitMinutes >= 1440) {
+                    const limitDays = Math.floor(planUsage.limitMinutes / 1440)
+                    if (planUsage.usedMinutes < 60) {
+                      return `${Math.round(planUsage.usedMinutes)} min / ${limitDays} days used`
+                    }
+                    if (planUsage.usedMinutes < 1440) {
+                      return `${(planUsage.usedMinutes / 60).toFixed(1)} hrs / ${limitDays} days used`
+                    }
+                    return `${(planUsage.usedMinutes / 1440).toFixed(1)} / ${limitDays} days used`
+                  }
+                  const limitHours = Math.round(planUsage.limitMinutes / 60)
+                  if (planUsage.usedMinutes < 60) {
+                    return `${Math.round(planUsage.usedMinutes)} min / ${limitHours} hrs used`
+                  }
+                  return `${(planUsage.usedMinutes / 60).toFixed(1)} / ${limitHours} hrs used`
+                })()}
               </p>
             </Link>
           </div>

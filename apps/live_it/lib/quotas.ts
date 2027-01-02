@@ -1,4 +1,9 @@
 import { db } from "@liveit/db"
+import {
+  createPrismaBillingStore,
+  resolveEffectiveUserQuotas,
+} from "./billing/subscriptions"
+import { evaluatePlanQuota, formatStorageBytes } from "./growth/plans"
 
 const DEFAULT_MAX_VIDEOS_PER_USER = 10
 const DEFAULT_MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024 // 2 GB
@@ -29,13 +34,27 @@ export type QuotaCheckResult =
   | { ok: true }
   | { ok: false; error: string; code: string }
 
-function formatBytesLimit(bytes: number): string {
-  const gb = bytes / (1024 * 1024 * 1024)
-  if (gb >= 1) {
-    return `${Number.isInteger(gb) ? gb : gb.toFixed(1)} GB`
+export function parseVideoSizeBytes(raw: string | null | undefined): number {
+  if (!raw) return 0
+  const trimmed = raw.trim()
+  if (!trimmed) return 0
+  if (/^\d+(\.\d+)?$/.test(trimmed)) {
+    const n = Number.parseFloat(trimmed)
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : 0
   }
-  const mb = bytes / (1024 * 1024)
-  return `${Math.round(mb)} MB`
+  const match = trimmed.match(/^(\d+(?:\.\d+)?)\s*(b|kb|mb|gb|tb)$/i)
+  if (!match) return 0
+  const value = Number.parseFloat(match[1])
+  if (!Number.isFinite(value) || value <= 0) return 0
+  const unit = match[2].toLowerCase()
+  const multipliers: Record<string, number> = {
+    b: 1,
+    kb: 1024,
+    mb: 1024 * 1024,
+    gb: 1024 * 1024 * 1024,
+    tb: 1024 * 1024 * 1024 * 1024,
+  }
+  return Math.round(value * (multipliers[unit] ?? 1))
 }
 
 export async function assertUploadQuota(
@@ -50,10 +69,14 @@ export async function assertUploadQuota(
     }
   }
 
-  const maxUploadBytes = parsePositiveInt(
-    process.env.MAX_UPLOAD_BYTES,
-    MAX_UPLOAD_BYTES,
+  const effective = await resolveEffectiveUserQuotas(
+    userId,
+    createPrismaBillingStore(db),
   )
+
+  const maxUploadBytes = effective.maxUploadBytes
+  const maxVideosPerUser = effective.maxVideos
+  const storageQuotaBytes = effective.storageQuotaBytes
 
   if (fileSizeBytes !== undefined) {
     if (!Number.isFinite(fileSizeBytes) || fileSizeBytes < 0) {
@@ -68,28 +91,40 @@ export async function assertUploadQuota(
       return {
         ok: false,
         code: "UPLOAD_SIZE_LIMIT_EXCEEDED",
-        error: `This file exceeds the maximum upload size of ${formatBytesLimit(maxUploadBytes)}. Please choose a smaller video file.`,
+        error: `Your ${effective.planName} plan supports uploads up to ${formatStorageBytes(maxUploadBytes)}. Upgrade on Billing & Plans for larger files.`,
       }
     }
   }
 
-  const maxVideosPerUser = parsePositiveInt(
-    process.env.MAX_VIDEOS_PER_USER,
-    MAX_VIDEOS_PER_USER,
-  )
-
-  const currentVideoCount = await db.video.count({
+  const videos = await db.video.findMany({
     where: {
       userId,
       status: { not: "deleted" },
     },
+    select: {
+      size: true,
+    },
   })
 
-  if (currentVideoCount >= maxVideosPerUser) {
+  if (videos.length >= maxVideosPerUser) {
     return {
       ok: false,
       code: "VIDEO_LIMIT_REACHED",
-      error: `You have reached the beta library limit of ${maxVideosPerUser} videos. Delete an existing video before uploading a new one.`,
+      error: `Your ${effective.planName} plan includes up to ${maxVideosPerUser} videos. Delete an existing video or upgrade on Billing & Plans.`,
+    }
+  }
+
+  if (fileSizeBytes !== undefined && fileSizeBytes > 0) {
+    const usedBytes = videos.reduce(
+      (sum, row) => sum + parseVideoSizeBytes(row.size),
+      0,
+    )
+    if (usedBytes + fileSizeBytes > storageQuotaBytes) {
+      return {
+        ok: false,
+        code: "STORAGE_QUOTA_EXCEEDED",
+        error: `This upload exceeds your ${effective.planName} storage limit of ${formatStorageBytes(storageQuotaBytes)}. Delete older videos or upgrade on Billing & Plans.`,
+      }
     }
   }
 
@@ -107,17 +142,17 @@ export async function assertStreamStartQuota(
     }
   }
 
-  const maxPerUser = parsePositiveInt(
-    process.env.MAX_CONCURRENT_STREAMS_PER_USER,
-    MAX_CONCURRENT_STREAMS_PER_USER,
-  )
+  const [effective, userActiveStreams] = await Promise.all([
+    resolveEffectiveUserQuotas(userId, createPrismaBillingStore(db)),
+    db.video.count({
+      where: {
+        userId,
+        status: "streaming",
+      },
+    }),
+  ])
 
-  const userActiveStreams = await db.video.count({
-    where: {
-      userId,
-      status: "streaming",
-    },
-  })
+  const maxPerUser = effective.maxConcurrentChannels
 
   if (userActiveStreams >= maxPerUser) {
     return {
@@ -125,8 +160,52 @@ export async function assertStreamStartQuota(
       code: "USER_CONCURRENT_STREAM_LIMIT",
       error:
         maxPerUser === 1
-          ? "You already have a live broadcast running. Stop your current stream before starting another."
-          : `You have reached your limit of ${maxPerUser} concurrent live streams. Stop an active stream before starting another.`,
+          ? `Your ${effective.planName} plan supports 1 live broadcast at a time. Stop your current stream or upgrade to Pro Studio for up to 3 concurrent channels.`
+          : `Your ${effective.planName} plan supports up to ${maxPerUser} concurrent live streams. Stop an active stream before starting another.`,
+    }
+  }
+
+  return { ok: true }
+}
+
+export async function assertDestinationQuota(
+  userId: string,
+  additionalEnabled = 1,
+): Promise<QuotaCheckResult> {
+  if (!userId) {
+    return {
+      ok: false,
+      code: "UNAUTHENTICATED",
+      error: "You must be signed in to manage destinations.",
+    }
+  }
+
+  if (additionalEnabled <= 0) {
+    return { ok: true }
+  }
+
+  const [effective, currentEnabled] = await Promise.all([
+    resolveEffectiveUserQuotas(userId, createPrismaBillingStore(db)),
+    db.streamDestination.count({
+      where: {
+        userId,
+        isEnabled: true,
+      },
+    }),
+  ])
+
+  const check = evaluatePlanQuota(
+    effective.planId,
+    "multistreamDestinations",
+    currentEnabled,
+    additionalEnabled,
+  )
+
+  if (!check.ok) {
+    return {
+      ok: false,
+      code: check.code,
+      error: check.error,
     }
   }
 

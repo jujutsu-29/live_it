@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@liveit/db";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
+import { assertDestinationQuota } from "@/lib/quotas";
 import { encrypt } from "@/lib/stream-key";
 
 export const dynamic = "force-dynamic";
@@ -105,6 +106,17 @@ export async function POST(req: Request) {
 
   try {
     const { platform, label, rtmpUrl, streamKey, isEnabled } = parsed.data;
+
+    if (isEnabled) {
+      const destQuota = await assertDestinationQuota(userId, 1);
+      if (!destQuota.ok) {
+        return NextResponse.json(
+          { error: destQuota.error, code: destQuota.code },
+          { status: 402 },
+        );
+      }
+    }
+
     const encryptedStreamKey = await encrypt(streamKey);
 
     const created = await db.streamDestination.create({

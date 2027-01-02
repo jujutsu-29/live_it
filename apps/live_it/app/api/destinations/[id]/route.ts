@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@liveit/db";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
+import { assertDestinationQuota } from "@/lib/quotas";
 import { encrypt } from "@/lib/stream-key";
 
 export const dynamic = "force-dynamic";
@@ -85,7 +86,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
   const { id } = await ctx.params;
   const existing = await db.streamDestination.findFirst({
     where: { id, userId },
-    select: { id: true },
+    select: { id: true, isEnabled: true },
   });
   if (!existing) return NextResponse.json({ error: "Destination not found" }, { status: 404 });
 
@@ -101,6 +102,17 @@ export async function PATCH(req: Request, ctx: Ctx) {
 
   try {
     const { platform, label, rtmpUrl, streamKey, isEnabled } = parsed.data;
+
+    if (isEnabled === true && !existing.isEnabled) {
+      const destQuota = await assertDestinationQuota(userId, 1);
+      if (!destQuota.ok) {
+        return NextResponse.json(
+          { error: destQuota.error, code: destQuota.code },
+          { status: 402 },
+        );
+      }
+    }
+
     const data: {
       platform?: (typeof PLATFORMS)[number];
       label?: string;

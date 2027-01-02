@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { useSession } from "next-auth/react"
 import {
   CheckCircle2,
   Eye,
@@ -36,6 +37,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
@@ -148,7 +150,44 @@ function formatTimestamp(iso: string | null): string {
   })
 }
 
+const DESTINATIONS_CACHE_PREFIX = "permarelay:destinations:"
+
+interface DestinationsCachePayload {
+  destinations: Destination[]
+  connectedOAuth: { youtube: boolean; twitch: boolean; kick: boolean }
+  planLimit: { planName: string; maxActiveDestinations: number }
+}
+
+function readDestinationsCache(userId: string): DestinationsCachePayload | null {
+  if (typeof window === "undefined" || !userId) return null
+  try {
+    const raw = window.sessionStorage.getItem(`${DESTINATIONS_CACHE_PREFIX}${userId}`)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<DestinationsCachePayload>
+    if (!Array.isArray(parsed.destinations) || !parsed.connectedOAuth || !parsed.planLimit) {
+      return null
+    }
+    return parsed as DestinationsCachePayload
+  } catch {
+    return null
+  }
+}
+
+function writeDestinationsCache(userId: string, payload: DestinationsCachePayload) {
+  if (typeof window === "undefined" || !userId) return
+  try {
+    window.sessionStorage.setItem(
+      `${DESTINATIONS_CACHE_PREFIX}${userId}`,
+      JSON.stringify(payload),
+    )
+  } catch {
+    // Ignore storage quota or private-mode restrictions.
+  }
+}
+
 export default function DestinationsPage() {
+  const { data: session } = useSession()
+  const userId = session?.user?.id ?? ""
   const { toast } = useToast()
   const [destinations, setDestinations] = useState<Destination[]>([])
   const [connectedOAuth, setConnectedOAuth] = useState({
@@ -161,6 +200,7 @@ export default function DestinationsPage() {
     maxActiveDestinations: 1,
   })
   const [loading, setLoading] = useState(true)
+  const [hasHydratedCache, setHasHydratedCache] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Destination | null>(null)
@@ -186,23 +226,44 @@ export default function DestinationsPage() {
     [destinations],
   )
 
+  useEffect(() => {
+    if (!userId) return
+    const cached = readDestinationsCache(userId)
+    if (cached) {
+      setDestinations(cached.destinations)
+      setConnectedOAuth(cached.connectedOAuth)
+      setPlanLimit(cached.planLimit)
+      setHasHydratedCache(true)
+      setLoading(false)
+    }
+  }, [userId])
+
   const loadDestinations = useCallback(async () => {
     try {
-      const res = await fetch("/api/destinations")
+      const res = await fetch("/api/destinations", { cache: "no-store" })
       if (!res.ok) throw new Error("Failed to load destinations")
       const data = await res.json()
-      setDestinations(Array.isArray(data.destinations) ? data.destinations : [])
-      if (data.connectedOAuth) {
-        setConnectedOAuth({
-          youtube: Boolean(data.connectedOAuth.youtube),
-          twitch: Boolean(data.connectedOAuth.twitch),
-          kick: Boolean(data.connectedOAuth.kick),
-        })
+      const nextDestinations: Destination[] = Array.isArray(data.destinations)
+        ? data.destinations
+        : []
+      const nextOAuth = {
+        youtube: Boolean(data.connectedOAuth?.youtube),
+        twitch: Boolean(data.connectedOAuth?.twitch),
+        kick: Boolean(data.connectedOAuth?.kick),
       }
-      if (data.planLimit) {
-        setPlanLimit({
-          planName: String(data.planLimit.planName ?? "Free"),
-          maxActiveDestinations: Number(data.planLimit.maxActiveDestinations ?? 1),
+      const nextPlanLimit = {
+        planName: String(data.planLimit?.planName ?? "Free"),
+        maxActiveDestinations: Number(data.planLimit?.maxActiveDestinations ?? 1),
+      }
+      setDestinations(nextDestinations)
+      setConnectedOAuth(nextOAuth)
+      setPlanLimit(nextPlanLimit)
+      setHasHydratedCache(true)
+      if (userId) {
+        writeDestinationsCache(userId, {
+          destinations: nextDestinations,
+          connectedOAuth: nextOAuth,
+          planLimit: nextPlanLimit,
         })
       }
     } catch (err) {
@@ -214,7 +275,7 @@ export default function DestinationsPage() {
     } finally {
       setLoading(false)
     }
-  }, [toast])
+  }, [toast, userId])
 
   useEffect(() => {
     void loadDestinations()
@@ -469,7 +530,9 @@ export default function DestinationsPage() {
                     </p>
                   </div>
                 </div>
-                {connectedOAuth.youtube ? (
+                {loading && !hasHydratedCache ? (
+                  <Skeleton className="h-9 w-full rounded-md" />
+                ) : connectedOAuth.youtube ? (
                   <div className="flex items-center gap-2">
                     <Button asChild variant="outline" size="sm" className="flex-1 gap-1.5 min-w-0">
                       <a href="/api/oauth/youtube/connect">
@@ -525,7 +588,9 @@ export default function DestinationsPage() {
                     </p>
                   </div>
                 </div>
-                {connectedOAuth.twitch ? (
+                {loading && !hasHydratedCache ? (
+                  <Skeleton className="h-9 w-full rounded-md" />
+                ) : connectedOAuth.twitch ? (
                   <div className="flex items-center gap-2">
                     <Button
                       asChild
@@ -589,7 +654,9 @@ export default function DestinationsPage() {
                     </p>
                   </div>
                 </div>
-                {connectedOAuth.kick ? (
+                {loading && !hasHydratedCache ? (
+                  <Skeleton className="h-9 w-full rounded-md" />
+                ) : connectedOAuth.kick ? (
                   <div className="flex items-center gap-2">
                     <Button
                       asChild
@@ -635,15 +702,21 @@ export default function DestinationsPage() {
               <CardContent className="flex items-center justify-between p-4">
                 <div className="space-y-1">
                   <p className="text-xs font-medium text-muted-foreground">Active Channels</p>
-                  <p className="text-2xl font-semibold tracking-tight text-foreground">
-                    {activeCount}
-                    <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-                      / {planLimit.maxActiveDestinations} active
-                    </span>
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {planLimit.planName} plan &middot; {destinations.length} saved
-                  </p>
+                  {loading && !hasHydratedCache ? (
+                    <Skeleton className="h-8 w-24 rounded-md" />
+                  ) : (
+                    <>
+                      <p className="text-2xl font-semibold tracking-tight text-foreground">
+                        {activeCount}
+                        <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                          / {planLimit.maxActiveDestinations} active
+                        </span>
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {planLimit.planName} plan &middot; {destinations.length} saved
+                      </p>
+                    </>
+                  )}
                 </div>
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-primary/30 bg-primary/10 text-primary">
                   <Layers className="h-5 w-5" />

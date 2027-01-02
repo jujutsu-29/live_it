@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { useSession } from "next-auth/react"
 import {
   AlertTriangle,
   CalendarClock,
@@ -90,6 +91,7 @@ function loadRazorpayCheckoutScript(): Promise<boolean> {
 }
 
 export function BillingSettingsCard() {
+  const { data: session } = useSession()
   const [summary, setSummary] = useState<BillingSummaryResponse | null>(null)
   const [provider, setProvider] = useState<BillingProvider>("razorpay")
   const [loading, setLoading] = useState(true)
@@ -332,6 +334,12 @@ export function BillingSettingsCard() {
               Manage your subscription, currency, and broadcasting limits. Your existing videos
               are always preserved if you change plans.
             </CardDescription>
+            {session?.user?.email ? (
+              <p className="text-xs text-zinc-400">
+                Billed to:{" "}
+                <span className="font-mono text-zinc-200">{session.user.email}</span>
+              </p>
+            ) : null}
           </div>
 
           <div

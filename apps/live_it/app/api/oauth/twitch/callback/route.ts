@@ -2,6 +2,7 @@ import crypto from "crypto"
 import { NextResponse, type NextRequest } from "next/server"
 import { db } from "@liveit/db"
 import { auth } from "@/lib/auth"
+import { assertDestinationQuota } from "@/lib/quotas"
 import { encrypt } from "@/lib/stream-key"
 import {
   TWITCH_OAUTH_PROVIDER,
@@ -95,6 +96,27 @@ export async function GET(request: NextRequest) {
     const userId = session.user.id
     const destinationLabel = `Twitch (@${twitchUser.login})`
 
+    const existingDestination = await db.streamDestination.findFirst({
+      where: {
+        userId,
+        platform: "twitch",
+      },
+      orderBy: {
+        createdAt: "asc",
+      },
+      select: {
+        id: true,
+        isEnabled: true,
+      },
+    })
+
+    const willAddEnabled = !existingDestination || !existingDestination.isEnabled
+    let shouldEnable = true
+    if (willAddEnabled) {
+      const destQuota = await assertDestinationQuota(userId, 1)
+      if (!destQuota.ok) shouldEnable = false
+    }
+
     await db.$transaction(async (tx) => {
       await tx.account.deleteMany({
         where: {
@@ -134,16 +156,6 @@ export async function GET(request: NextRequest) {
         },
       })
 
-      const existingDestination = await tx.streamDestination.findFirst({
-        where: {
-          userId,
-          platform: "twitch",
-        },
-        orderBy: {
-          createdAt: "asc",
-        },
-      })
-
       if (existingDestination) {
         await tx.streamDestination.update({
           where: { id: existingDestination.id },
@@ -151,7 +163,7 @@ export async function GET(request: NextRequest) {
             label: destinationLabel,
             rtmpUrl: TWITCH_RTMP_URL,
             encryptedStreamKey,
-            isEnabled: true,
+            isEnabled: existingDestination.isEnabled || shouldEnable,
             lastConnectedAt: new Date(),
           },
         })
@@ -163,14 +175,17 @@ export async function GET(request: NextRequest) {
             label: destinationLabel,
             rtmpUrl: TWITCH_RTMP_URL,
             encryptedStreamKey,
-            isEnabled: true,
+            isEnabled: shouldEnable,
             lastConnectedAt: new Date(),
           },
         })
       }
     })
 
-    return redirectToDestinations(origin, { twitch: "connected" })
+    return redirectToDestinations(
+      origin,
+      shouldEnable ? { twitch: "connected" } : { twitch: "connected_paused" },
+    )
   } catch (error) {
     if (error instanceof TwitchApiError) {
       console.error("[twitch-oauth/callback] TwitchApiError", {

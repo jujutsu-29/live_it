@@ -156,6 +156,10 @@ export default function DestinationsPage() {
     twitch: false,
     kick: false,
   })
+  const [planLimit, setPlanLimit] = useState({
+    planName: "Free",
+    maxActiveDestinations: 1,
+  })
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [togglingId, setTogglingId] = useState<string | null>(null)
@@ -195,6 +199,12 @@ export default function DestinationsPage() {
           kick: Boolean(data.connectedOAuth.kick),
         })
       }
+      if (data.planLimit) {
+        setPlanLimit({
+          planName: String(data.planLimit.planName ?? "Free"),
+          maxActiveDestinations: Number(data.planLimit.maxActiveDestinations ?? 1),
+        })
+      }
     } catch (err) {
       toast({
         title: "Could not load destinations",
@@ -222,7 +232,13 @@ export default function DestinationsPage() {
     if (twitchStatus === "connected") {
       toast({
         title: "Twitch channel connected",
-        description: "Your Twitch RTMP stream key has been encrypted and enabled for multistreaming.",
+        description: "Your Twitch channel is synced and enabled for multistreaming.",
+      })
+    } else if (twitchStatus === "connected_paused") {
+      toast({
+        title: "Twitch channel saved (paused)",
+        description:
+          "Your Twitch channel was saved, but your active destination limit is full. Disable another channel or upgrade on Billing & Plans to enable it.",
       })
     } else if (twitchError) {
       const errorMessages: Record<string, string> = {
@@ -622,8 +638,11 @@ export default function DestinationsPage() {
                   <p className="text-2xl font-semibold tracking-tight text-foreground">
                     {activeCount}
                     <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-                      / {destinations.length} connected
+                      / {planLimit.maxActiveDestinations} active
                     </span>
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {planLimit.planName} plan &middot; {destinations.length} saved
                   </p>
                 </div>
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-primary/30 bg-primary/10 text-primary">

@@ -1,9 +1,9 @@
 "use client"
 
-import { Suspense, useState } from "react"
+import { Suspense, useEffect, useState } from "react"
 import Link from "next/link"
-import { useSearchParams } from "next/navigation"
-import { signIn } from "next-auth/react"
+import { useRouter, useSearchParams } from "next/navigation"
+import { signIn, useSession } from "next-auth/react"
 import { AlertCircle, ArrowLeft, CheckCircle2 } from "lucide-react"
 import { BrandLogo } from "@/components/brand-logo"
 import { Button } from "@/components/ui/button"
@@ -46,6 +46,8 @@ function getSafeCallbackUrl(raw: string | null): string {
 
 function SignUpContent() {
   const [isLoading, setIsLoading] = useState(false)
+  const router = useRouter()
+  const { status } = useSession()
   const searchParams = useSearchParams()
   const { toast } = useToast()
 
@@ -54,6 +56,20 @@ function SignUpContent() {
     ? AUTH_ERROR_MESSAGES[errorCode] ?? AUTH_ERROR_MESSAGES.Default
     : null
   const callbackUrl = getSafeCallbackUrl(searchParams.get("callbackUrl"))
+
+  useEffect(() => {
+    if (status === "authenticated") {
+      router.replace(callbackUrl)
+    }
+  }, [status, router, callbackUrl])
+
+  if (status === "authenticated") {
+    return (
+      <div className="min-h-screen bg-background studio-glow flex items-center justify-center p-4 text-sm text-muted-foreground">
+        Already signed in — opening your PermaRelay studio…
+      </div>
+    )
+  }
 
   const handleGoogleSignUp = async () => {
     if (isLoading) return

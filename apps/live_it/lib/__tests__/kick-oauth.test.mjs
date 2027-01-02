@@ -165,12 +165,19 @@ test("fetchKickUser and fetchKickStreamKey parse payloads and never log stream k
           { status: 200, headers: { "Content-Type": "application/json" } },
         )
       }
+      assert.ok(String(url).endsWith("/public/v1/channels"))
       return new Response(
         JSON.stringify({
-          data: {
-            stream_url: "rtmps://live.kick.com/app",
-            stream_key: "sk_live_kick_secret_123",
-          },
+          data: [
+            {
+              broadcaster_user_id: 262331,
+              slug: "rajlive",
+              stream: {
+                url: "rtmps://stream.kick.com/app",
+                key: "sk_live_kick_secret_123",
+              },
+            },
+          ],
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       )
@@ -182,7 +189,7 @@ test("fetchKickUser and fetchKickStreamKey parse payloads and never log stream k
 
     const stream = await fetchKickStreamKey("tok_123")
     assert.equal(stream.streamKey, "sk_live_kick_secret_123")
-    assert.equal(stream.rtmpUrl, "rtmps://live.kick.com/app")
+    assert.equal(stream.rtmpUrl, "rtmps://stream.kick.com/app")
 
     // Missing stream key maps to stream_key_failed
     globalThis.fetch = async () =>

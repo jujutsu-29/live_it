@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Trash2,
   Tv,
+  Youtube,
   Zap,
 } from "lucide-react"
 import { AppShell } from "@/components/app-shell"
@@ -126,6 +127,10 @@ const PLATFORMS: PlatformMeta[] = [
   },
 ]
 
+const MANUAL_PLATFORMS: PlatformMeta[] = PLATFORMS.filter(
+  (p) => p.id === "facebook" || p.id === "linkedin" || p.id === "custom_rtmp",
+)
+
 const PLATFORM_MAP = new Map<DestinationPlatform, PlatformMeta>(
   PLATFORMS.map((p) => [p.id, p]),
 )
@@ -145,16 +150,21 @@ function formatTimestamp(iso: string | null): string {
 export default function DestinationsPage() {
   const { toast } = useToast()
   const [destinations, setDestinations] = useState<Destination[]>([])
+  const [connectedOAuth, setConnectedOAuth] = useState({
+    youtube: false,
+    twitch: false,
+    kick: false,
+  })
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Destination | null>(null)
   const [deleting, setDeleting] = useState(false)
 
-  // Form state
-  const [platform, setPlatform] = useState<DestinationPlatform>("youtube")
+  // Form state (manual RTMP is for platforms without 1-click OAuth)
+  const [platform, setPlatform] = useState<DestinationPlatform>("facebook")
   const [label, setLabel] = useState("")
-  const [rtmpUrl, setRtmpUrl] = useState(PLATFORM_MAP.get("youtube")!.defaultRtmpUrl)
+  const [rtmpUrl, setRtmpUrl] = useState(PLATFORM_MAP.get("facebook")!.defaultRtmpUrl)
   const [streamKey, setStreamKey] = useState("")
   const [showKey, setShowKey] = useState(false)
 
@@ -174,6 +184,13 @@ export default function DestinationsPage() {
       if (!res.ok) throw new Error("Failed to load destinations")
       const data = await res.json()
       setDestinations(Array.isArray(data.destinations) ? data.destinations : [])
+      if (data.connectedOAuth) {
+        setConnectedOAuth({
+          youtube: Boolean(data.connectedOAuth.youtube),
+          twitch: Boolean(data.connectedOAuth.twitch),
+          kick: Boolean(data.connectedOAuth.kick),
+        })
+      }
     } catch (err) {
       toast({
         title: "Could not load destinations",
@@ -362,7 +379,7 @@ export default function DestinationsPage() {
     <AuthGuard>
       <AppShell
         title="Destinations"
-        description="Fan out a single cloud encode to YouTube, Twitch, Kick, Facebook, LinkedIn, or custom RTMP servers."
+        description="Connect YouTube, Twitch, or Kick in one click, or add Facebook, LinkedIn, and custom broadcast channels."
         headerActions={
           <div className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary/70 px-3 py-1 font-mono text-[11px]">
             <span
@@ -379,57 +396,115 @@ export default function DestinationsPage() {
         }
       >
         <div className="space-y-6">
-          {/* 1-Click OAuth Channel Connectors (Twitch + Kick) */}
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card className="border-purple-500/30 bg-purple-500/5">
-              <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
+          {/* 1-Click OAuth Channel Connectors (YouTube + Twitch + Kick) */}
+          <div className="grid gap-4 lg:grid-cols-3">
+            <Card className="border-red-500/30 bg-red-500/5">
+              <CardContent className="flex flex-col justify-between gap-4 p-4">
                 <div className="flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-purple-500/30 bg-purple-500/15 text-purple-400">
-                    <Tv className="h-5 w-5" />
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-red-500/30 bg-red-500/15 text-red-400">
+                    <Youtube className="h-5 w-5" />
                   </div>
                   <div className="space-y-0.5">
-                    <p className="text-sm font-semibold text-foreground">
-                      1-Click Twitch Connect
-                    </p>
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-semibold text-foreground">YouTube Live</p>
+                      {connectedOAuth.youtube && (
+                        <Badge
+                          variant="outline"
+                          className="border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-[11px]"
+                        >
+                          Connected
+                        </Badge>
+                      )}
+                    </div>
                     <p className="text-xs text-muted-foreground">
-                      Sign in with Twitch to auto-sync and encrypt your RTMP stream key.
+                      {connectedOAuth.youtube
+                        ? "Synced automatically from your connected YouTube channel."
+                        : "Connect your YouTube channel in one click — no manual stream key needed."}
                     </p>
                   </div>
                 </div>
                 <Button
                   asChild
-                  className="shrink-0 gap-2 bg-purple-600 text-white hover:bg-purple-500"
+                  variant={connectedOAuth.youtube ? "outline" : "default"}
+                  className="w-full gap-2"
+                >
+                  <a href="/api/oauth/youtube/connect">
+                    <Zap className="h-4 w-4" />
+                    {connectedOAuth.youtube ? "Reconnect YouTube" : "Connect YouTube"}
+                  </a>
+                </Button>
+              </CardContent>
+            </Card>
+
+            <Card className="border-purple-500/30 bg-purple-500/5">
+              <CardContent className="flex flex-col justify-between gap-4 p-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-purple-500/30 bg-purple-500/15 text-purple-400">
+                    <Tv className="h-5 w-5" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-semibold text-foreground">Twitch</p>
+                      {connectedOAuth.twitch && (
+                        <Badge
+                          variant="outline"
+                          className="border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-[11px]"
+                        >
+                          Connected
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {connectedOAuth.twitch
+                        ? "Your Twitch channel is synced and ready for multistreaming."
+                        : "Sign in with Twitch to connect your channel in one click."}
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  asChild
+                  className="w-full gap-2 bg-purple-600 text-white hover:bg-purple-500"
                 >
                   <a href="/api/oauth/twitch/connect">
                     <Zap className="h-4 w-4" />
-                    Connect Twitch
+                    {connectedOAuth.twitch ? "Reconnect Twitch" : "Connect Twitch"}
                   </a>
                 </Button>
               </CardContent>
             </Card>
 
             <Card className="border-emerald-500/30 bg-emerald-500/5">
-              <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <CardContent className="flex flex-col justify-between gap-4 p-4">
                 <div className="flex items-start gap-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/15 text-emerald-400">
                     <Radio className="h-5 w-5" />
                   </div>
                   <div className="space-y-0.5">
-                    <p className="text-sm font-semibold text-foreground">
-                      1-Click Kick Connect
-                    </p>
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-semibold text-foreground">Kick</p>
+                      {connectedOAuth.kick && (
+                        <Badge
+                          variant="outline"
+                          className="border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-[11px]"
+                        >
+                          Connected
+                        </Badge>
+                      )}
+                    </div>
                     <p className="text-xs text-muted-foreground">
-                      Sign in with Kick (OAuth 2.1) to auto-sync and encrypt your RTMP stream key.
+                      {connectedOAuth.kick
+                        ? "Your Kick channel is synced and ready for multistreaming."
+                        : "Sign in with Kick to connect your channel in one click."}
                     </p>
                   </div>
                 </div>
                 <Button
                   asChild
-                  className="shrink-0 gap-2 bg-emerald-600 text-white hover:bg-emerald-500"
+                  className="w-full gap-2 bg-emerald-600 text-white hover:bg-emerald-500"
                 >
                   <a href="/api/oauth/kick/connect">
                     <Zap className="h-4 w-4" />
-                    Connect Kick
+                    {connectedOAuth.kick ? "Reconnect Kick" : "Connect Kick"}
                   </a>
                 </Button>
               </CardContent>
@@ -441,13 +516,11 @@ export default function DestinationsPage() {
             <Card className="border-border bg-card">
               <CardContent className="flex items-center justify-between p-4">
                 <div className="space-y-1">
-                  <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-                    Active Multistream
-                  </p>
+                  <p className="text-xs font-medium text-muted-foreground">Active Channels</p>
                   <p className="text-2xl font-semibold tracking-tight text-foreground">
                     {activeCount}
                     <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-                      / {destinations.length} configured
+                      / {destinations.length} connected
                     </span>
                   </p>
                 </div>
@@ -460,14 +533,13 @@ export default function DestinationsPage() {
             <Card className="border-border bg-card">
               <CardContent className="flex items-center justify-between p-4">
                 <div className="space-y-1">
-                  <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-                    Relay Architecture
-                  </p>
+                  <p className="text-xs font-medium text-muted-foreground">Cloud Multistream</p>
                   <p className="text-sm font-medium text-foreground">
-                    1× Cloud Encode → {Math.max(activeCount, 1)}× RTMP
+                    Broadcast to {Math.max(activeCount, 1)}{" "}
+                    {Math.max(activeCount, 1) === 1 ? "channel" : "channels"} at once
                   </p>
-                  <p className="text-[11px] text-muted-foreground">
-                    Direct multi-channel cloud relay
+                  <p className="text-xs text-muted-foreground">
+                    Runs directly from the cloud
                   </p>
                 </div>
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-secondary/70 text-foreground">
@@ -479,12 +551,10 @@ export default function DestinationsPage() {
             <Card className="border-border bg-card">
               <CardContent className="flex items-center justify-between p-4">
                 <div className="space-y-1">
-                  <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-                    Key Vault
-                  </p>
-                  <p className="text-sm font-medium text-foreground">AES-256-GCM Encrypted</p>
-                  <p className="text-[11px] text-muted-foreground">
-                    Keys never returned to the browser
+                  <p className="text-xs font-medium text-muted-foreground">Channel Security</p>
+                  <p className="text-sm font-medium text-foreground">Private &amp; Protected</p>
+                  <p className="text-xs text-muted-foreground">
+                    Credentials stay hidden after saving
                   </p>
                 </div>
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
@@ -495,23 +565,24 @@ export default function DestinationsPage() {
           </div>
 
           <div className="grid gap-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
-            {/* Add Destination Form */}
+            {/* Add Other Platform Form */}
             <Card className="h-fit border-border bg-card">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Plus className="h-4 w-4 text-primary" />
-                  Add Stream Destination
+                  Other Platforms &amp; Custom Destinations
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Select a platform to auto-fill its RTMPS ingest endpoint, then paste your stream key.
+                  Use 1-click Connect above for YouTube, Twitch, and Kick. Add Facebook, LinkedIn,
+                  or any custom server below.
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <form onSubmit={handleAddDestination} className="space-y-4">
                   <div className="space-y-2">
                     <Label className="text-xs">Platform</Label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {PLATFORMS.map((item) => {
+                    <div className="grid grid-cols-3 gap-2">
+                      {MANUAL_PLATFORMS.map((item) => {
                         const selected = platform === item.id
                         return (
                           <button
@@ -551,10 +622,10 @@ export default function DestinationsPage() {
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <Label htmlFor="dest-rtmp" className="text-xs">
-                        RTMP / RTMPS Ingest URL
+                        Server URL
                       </Label>
                       {selectedMeta.defaultRtmpUrl && (
-                        <span className="font-mono text-[10px] text-muted-foreground">
+                        <span className="font-mono text-xs text-muted-foreground">
                           Auto-filled
                         </span>
                       )}

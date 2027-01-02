@@ -161,6 +161,10 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
   const [viewMode, setViewMode] = useState<ViewMode>("grid")
   const [streamKey, setStreamKey] = useState(false)
   const [youtubeConnected, setYoutubeConnected] = useState(false)
+  const [activeDestinations, setActiveDestinations] = useState<
+    Array<{ id: string; platform: string; label: string; isEnabled: boolean }>
+  >([])
+  const [hasSavedDestinations, setHasSavedDestinations] = useState(false)
   const [youtubePrivacy, setYoutubePrivacy] = useState<"" | "public" | "unlisted" | "private">("")
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false)
   const [isKeyLoading, setIsKeyLoading] = useState(true)
@@ -221,15 +225,37 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
 
     const loadKey = async () => {
       try {
-        const res = await getOwnStreamSettings()
+        const [res, destData] = await Promise.all([
+          getOwnStreamSettings(),
+          features.destinations
+            ? fetch("/api/destinations")
+                .then((r) => (r.ok ? r.json() : null))
+                .catch(() => null)
+            : Promise.resolve(null),
+        ])
         if (!cancelled) {
           setStreamKey(res.hasKey)
           setYoutubeConnected(res.youtubeConnected)
+          if (features.destinations && destData && Array.isArray(destData.destinations)) {
+            const allDestinations = destData.destinations as Array<{
+              id: string
+              platform: string
+              label: string
+              isEnabled: boolean
+            }>
+            setHasSavedDestinations(allDestinations.length > 0)
+            setActiveDestinations(allDestinations.filter((d) => d.isEnabled === true))
+          } else {
+            setHasSavedDestinations(false)
+            setActiveDestinations([])
+          }
         }
       } catch {
         if (!cancelled) {
           setStreamKey(false)
           setYoutubeConnected(false)
+          setHasSavedDestinations(false)
+          setActiveDestinations([])
         }
       } finally {
         if (!cancelled) {
@@ -389,14 +415,21 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
     })
   }
 
+  const isYoutubeDestinationActive =
+    features.destinations && hasSavedDestinations
+      ? activeDestinations.some((d) => d.platform === "youtube")
+      : youtubeConnected
+
+  const canGoLive = streamKey || activeDestinations.length > 0
+
   const handleStartStream = async (video: UploadedVideo) => {
     try {
       setLoadingStreamId(video.id)
 
-      if (!streamKey) {
+      if (!canGoLive) {
         toast({
-          title: "Stream Key Missing",
-          description: "Please add your YouTube stream key in Destinations & Profile.",
+          title: "No Destination Configured",
+          description: "Please enable a destination or add your stream key in Destinations & Profile.",
           variant: "destructive",
         })
         return
@@ -407,7 +440,7 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
         ...(features.overlays && selectedOverlayPresetId
           ? { overlayPresetId: selectedOverlayPresetId }
           : {}),
-        ...(youtubeConnected && youtubePrivacy
+        ...(youtubeConnected && isYoutubeDestinationActive && youtubePrivacy
           ? { privacyStatus: youtubePrivacy, broadcastTitle: video.title }
           : {}),
       })
@@ -507,7 +540,7 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
           {/* Broadcast Readiness / Active Live Banner */}
           {isKeyLoading ? (
             <Skeleton className="h-14 w-full rounded-xl" />
-          ) : !streamKey ? (
+          ) : !canGoLive ? (
             <div className="flex flex-col gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start gap-3">
                 <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/15 text-amber-400">
@@ -515,10 +548,14 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                 </div>
                 <div>
                   <h2 className="text-sm font-medium text-foreground">
-                    YouTube stream key not configured
+                    {features.destinations
+                      ? "No active broadcast destination configured"
+                      : "YouTube stream key not configured"}
                   </h2>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Add your encrypted YouTube RTMP stream key before launching a live broadcast.
+                    {features.destinations
+                      ? "Enable a destination or add your RTMP stream key before launching a live broadcast."
+                      : "Add your encrypted YouTube RTMP stream key before launching a live broadcast."}
                   </p>
                 </div>
               </div>
@@ -528,7 +565,9 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                 variant="outline"
                 className="shrink-0 border-amber-500/40 bg-background/60 text-amber-300 hover:bg-amber-500/20 hover:text-amber-200"
               >
-                <Link href="/profile">Configure Stream Key</Link>
+                <Link href={features.destinations ? "/destinations" : "/profile"}>
+                  {features.destinations ? "Configure Destinations" : "Configure Stream Key"}
+                </Link>
               </Button>
             </div>
           ) : isAnyStreamLive && activeLiveVideo ? (
@@ -573,7 +612,11 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                     </span>
                     <span className="font-mono text-[11px] text-muted-foreground">
                       {isPreparingStream
-                        ? "Syncing with YouTube Studio…"
+                        ? activeDestinations.length === 1
+                          ? `Syncing with ${activeDestinations[0].label}…`
+                          : activeDestinations.length > 1
+                            ? `Syncing with ${activeDestinations.length} channels…`
+                            : "Syncing live broadcast…"
                         : `Started ${new Date(
                             liveStreams[activeLiveVideo.id]?.startedAt || Date.now(),
                           ).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
@@ -648,7 +691,11 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
               </div>
               <p className="mt-1 truncate text-xs text-muted-foreground">
                 {isPreparingStream
-                  ? "Syncing with YouTube Studio…"
+                  ? activeDestinations.length === 1
+                    ? `Syncing with ${activeDestinations[0].label}…`
+                    : activeDestinations.length > 1
+                      ? `Syncing with ${activeDestinations.length} channels…`
+                      : "Syncing live broadcast…"
                   : activeLiveVideo
                     ? activeLiveVideo.title
                     : "1 cloud channel available"}
@@ -673,12 +720,14 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
             <div className="rounded-xl border border-border bg-card p-5 transition-colors hover:border-border/80">
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
-                  YouTube RTMP
+                  {features.destinations && hasSavedDestinations
+                    ? "Destinations"
+                    : "YouTube RTMP"}
                 </span>
                 <KeyRound
                   className={cn(
                     "h-4 w-4",
-                    streamKey ? "text-emerald-400" : "text-amber-400",
+                    canGoLive ? "text-emerald-400" : "text-amber-400",
                   )}
                 />
               </div>
@@ -687,18 +736,32 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                   "mt-2.5 font-mono text-2xl font-semibold",
                   isKeyLoading
                     ? "text-muted-foreground"
-                    : streamKey
+                    : canGoLive
                       ? "text-emerald-400"
                       : "text-amber-400",
                 )}
               >
-                {isKeyLoading ? "—" : streamKey ? "Connected" : "Setup"}
+                {isKeyLoading
+                  ? "—"
+                  : features.destinations && hasSavedDestinations
+                    ? activeDestinations.length > 0
+                      ? `${activeDestinations.length} Active`
+                      : "Setup"
+                    : streamKey
+                      ? "Connected"
+                      : "Setup"}
               </div>
               <Link
-                href="/profile"
+                href={features.destinations && hasSavedDestinations ? "/destinations" : "/profile"}
                 className="mt-1 inline-block text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
               >
-                {streamKey ? "Manage stream key" : "Add stream key →"}
+                {features.destinations && hasSavedDestinations
+                  ? activeDestinations.length > 0
+                    ? "Manage destinations"
+                    : "Enable destination →"
+                  : streamKey
+                    ? "Manage stream key"
+                    : "Add stream key →"}
               </Link>
             </div>
           </div>
@@ -757,8 +820,8 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                 })}
               </div>
 
-              {/* YouTube Privacy Selector (when OAuth channel is connected) */}
-              {youtubeConnected && (
+              {/* YouTube Privacy Selector (only when YouTube OAuth is connected and YouTube destination is active) */}
+              {youtubeConnected && isYoutubeDestinationActive && (
                 <Select
                   value={youtubePrivacy || "auto"}
                   onValueChange={(value) =>
@@ -839,6 +902,38 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                     ))}
                   </SelectContent>
                 </Select>
+              )}
+
+              {/* Active Destination Pill */}
+              {features.destinations && !isKeyLoading && (
+                <Link
+                  href="/destinations"
+                  title={
+                    activeDestinations.length > 0
+                      ? `Armed: ${activeDestinations.map((d) => d.label).join(", ")}`
+                      : "Configure broadcast destinations"
+                  }
+                  className={cn(
+                    "inline-flex h-9 max-w-[220px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap transition-colors",
+                    activeDestinations.length > 0
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/15"
+                      : "border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/15",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "h-1.5 w-1.5 shrink-0 rounded-full",
+                      activeDestinations.length > 0 ? "bg-emerald-400" : "bg-amber-400",
+                    )}
+                  />
+                  <span className="truncate">
+                    {activeDestinations.length === 0
+                      ? "No Destination"
+                      : activeDestinations.length === 1
+                        ? activeDestinations[0].label
+                        : `${activeDestinations.length} Channels Armed`}
+                  </span>
+                </Link>
               )}
 
               {/* View Mode Switch */}
@@ -937,7 +1032,7 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                 const thumbSrc = getThumbnailSrc(video)
                 const isRowLoading = loadingStreamId === video.id
                 const cannotStart =
-                  isKeyLoading || isAnyStreamLive || loadingStreamId !== null || !streamKey
+                  isKeyLoading || isAnyStreamLive || loadingStreamId !== null || !canGoLive
 
                 return (
                   <article
@@ -1012,7 +1107,11 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                         </div>
                         {isPreparing && (
                           <p className="mt-1 text-[11px] font-medium text-amber-400">
-                            Syncing with YouTube Studio…
+                            {activeDestinations.length === 1
+                              ? `Syncing with ${activeDestinations[0].label}…`
+                              : activeDestinations.length > 1
+                                ? `Syncing with ${activeDestinations.length} channels…`
+                                : "Syncing live broadcast…"}
                           </p>
                         )}
                       </div>
@@ -1035,11 +1134,13 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                             onClick={() => void handleStartStream(video)}
                             disabled={cannotStart}
                             title={
-                              !streamKey
-                                ? "Configure your YouTube stream key first"
+                              !canGoLive
+                                ? "Configure a destination or stream key first"
                                 : isAnyStreamLive
                                   ? "Stop the active stream before starting another"
-                                  : "Start 24/7 YouTube broadcast"
+                                  : activeDestinations.length > 0
+                                    ? `Start broadcast to ${activeDestinations.map((d) => d.label).join(", ")}`
+                                    : "Start 24/7 YouTube broadcast"
                             }
                             className="flex-1 h-8 text-xs font-medium"
                           >
@@ -1085,7 +1186,7 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                 const thumbSrc = getThumbnailSrc(video)
                 const isRowLoading = loadingStreamId === video.id
                 const cannotStart =
-                  isKeyLoading || isAnyStreamLive || loadingStreamId !== null || !streamKey
+                  isKeyLoading || isAnyStreamLive || loadingStreamId !== null || !canGoLive
 
                 return (
                   <div
@@ -1148,7 +1249,11 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                           )}
                           {isPreparing && (
                             <span className="font-medium text-amber-400">
-                              Syncing with YouTube Studio…
+                              {activeDestinations.length === 1
+                                ? `Syncing with ${activeDestinations[0].label}…`
+                                : activeDestinations.length > 1
+                                  ? `Syncing with ${activeDestinations.length} channels…`
+                                  : "Syncing live broadcast…"}
                             </span>
                           )}
                         </div>

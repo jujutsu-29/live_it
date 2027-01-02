@@ -230,7 +230,13 @@ export async function fetchKickUser(accessToken: string): Promise<KickUserInfo> 
   }
 }
 
-interface KickStreamKeyApiData {
+interface KickChannelApiItem {
+  broadcaster_user_id?: number | string
+  slug?: string
+  stream?: {
+    key?: string
+    url?: string
+  }
   stream_key?: string
   stream_url?: string
 }
@@ -238,7 +244,7 @@ interface KickStreamKeyApiData {
 export async function fetchKickStreamKey(
   accessToken: string,
 ): Promise<KickStreamKeyInfo> {
-  const response = await fetch("https://api.kick.com/public/v1/channels/streamkey", {
+  const response = await fetch("https://api.kick.com/public/v1/channels", {
     headers: {
       Authorization: `Bearer ${accessToken}`,
       Accept: "application/json",
@@ -247,11 +253,11 @@ export async function fetchKickStreamKey(
   })
 
   const payload = (await response.json().catch(() => null)) as
-    | ({ data?: KickStreamKeyApiData } & KickErrorPayload)
+    | ({ data?: KickChannelApiItem[] | KickChannelApiItem } & KickErrorPayload)
     | null
 
   if (!response.ok) {
-    console.error("[Kick public/v1/channels/streamkey]", {
+    console.error("[Kick public/v1/channels]", {
       status: response.status,
       ...summarizeKickError(payload),
     })
@@ -261,10 +267,12 @@ export async function fetchKickStreamKey(
     )
   }
 
-  const streamKey = payload?.data?.stream_key?.trim()
+  const channel = Array.isArray(payload?.data) ? payload?.data[0] : payload?.data
+  const streamKey = (channel?.stream?.key ?? channel?.stream_key ?? "").trim()
   if (!streamKey) {
-    console.error("[Kick public/v1/channels/streamkey] missing stream key", {
+    console.error("[Kick public/v1/channels] missing stream key", {
       status: response.status,
+      hasChannel: Boolean(channel),
       hasStreamKey: false,
     })
     throw new KickApiError(
@@ -273,7 +281,7 @@ export async function fetchKickStreamKey(
     )
   }
 
-  const candidateUrl = payload?.data?.stream_url?.trim()
+  const candidateUrl = (channel?.stream?.url ?? channel?.stream_url ?? "").trim()
   const rtmpUrl =
     candidateUrl && (candidateUrl.startsWith("rtmp://") || candidateUrl.startsWith("rtmps://"))
       ? candidateUrl

@@ -12,6 +12,8 @@ import {
 import { getDecryptedUserStreamKey } from "@/lib/stream-key"
 import { YOUTUBE_OAUTH_PROVIDER } from "@/lib/youtube"
 
+export const dynamic = "force-dynamic"
+
 export async function GET() {
   try {
     const session = await auth()
@@ -41,14 +43,18 @@ export async function GET() {
       store: createPrismaChannelQuotaStore(db),
     })
 
-    return NextResponse.json({
-      ...status,
-      planName: effectiveQuotas.planName,
-      isPaidActive: effectiveQuotas.isPaidActive,
-      maxConcurrentChannels: effectiveQuotas.maxConcurrentChannels,
-      maxMultistreamDestinations: effectiveQuotas.maxMultistreamDestinations,
-      maxVideos: effectiveQuotas.maxVideos,
-    })
+    return NextResponse.json(
+      {
+        ...status,
+        planId: effectiveQuotas.planId,
+        planName: effectiveQuotas.planName,
+        isPaidActive: effectiveQuotas.isPaidActive,
+        maxConcurrentChannels: effectiveQuotas.maxConcurrentChannels,
+        maxMultistreamDestinations: effectiveQuotas.maxMultistreamDestinations,
+        maxVideos: effectiveQuotas.maxVideos,
+      },
+      { headers: { "Cache-Control": "no-store, max-age=0" } },
+    )
   } catch (error) {
     console.error("Quota status route error:", error)
     return NextResponse.json(

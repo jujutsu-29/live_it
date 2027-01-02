@@ -2,8 +2,8 @@ import { createHash } from "node:crypto"
 import type { PlanId } from "./growth/plans"
 
 export const DEFAULT_FREE_STREAM_MINUTES_LIMIT = 600 // 10 free hours
-export const DEFAULT_CREATOR_MONTHLY_MINUTES_LIMIT = 45000 // 750h/mo
-export const DEFAULT_PRO_MONTHLY_MINUTES_LIMIT = 150000 // 2500h/mo
+export const DEFAULT_CREATOR_MONTHLY_MINUTES_LIMIT = 45000 // 750h/mo (1x 24/7 channel)
+export const DEFAULT_PRO_MONTHLY_MINUTES_LIMIT = 135000 // 2,250h/mo (3x 24/7 channels)
 export const DEFAULT_LIGHTSAIL_MONTHLY_TRANSFER_CAP_GB = 2700 // 90% of 3 TB ($12/mo Lightsail)
 export const DEFAULT_STREAM_BITRATE_MBPS = 4.5
 export const NOTIFICATION_COOLDOWN_MS = 24 * 60 * 60 * 1000 // 24 hours

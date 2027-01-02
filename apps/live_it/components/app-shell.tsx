@@ -1,6 +1,6 @@
 "use client"
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { signOut, useSession } from "next-auth/react"
@@ -174,6 +174,15 @@ function SidebarNavGroup({
 
 const SIDEBAR_SCROLL_STORAGE_KEY = "permarelay:sidebar-scroll"
 
+interface SidebarPlanUsage {
+  planId: string
+  planName: string
+  isPaidActive: boolean
+  usedMinutes: number
+  limitMinutes: number
+  remainingMinutes: number
+}
+
 export function AppShell({
   title,
   description,
@@ -185,7 +194,31 @@ export function AppShell({
   const { data: session } = useSession()
   const user = session?.user
   const [collapsed, setCollapsed] = useState(false)
+  const [planUsage, setPlanUsage] = useState<SidebarPlanUsage | null>(null)
   const navScrollRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!user) return
+    let cancelled = false
+    fetch("/api/quotas/status", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data && typeof data.planName === "string") {
+          setPlanUsage({
+            planId: String(data.planId ?? "free"),
+            planName: data.planName,
+            isPaidActive: Boolean(data.isPaidActive),
+            usedMinutes: Number(data.usedMinutes ?? 0),
+            limitMinutes: Number(data.limitMinutes ?? 600),
+            remainingMinutes: Number(data.remainingMinutes ?? 0),
+          })
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [user, pathname])
 
   useLayoutEffect(() => {
     const el = navScrollRef.current
@@ -285,6 +318,46 @@ export function AppShell({
             >
               <PanelLeft className="h-4 w-4" />
             </Button>
+          </div>
+        )}
+
+        {/* Compact Plan & Broadcast Hours Meter */}
+        {!collapsed && planUsage && (
+          <div className="shrink-0 border-t border-sidebar-border px-3 py-2.5">
+            <Link
+              href="/billing"
+              className="block rounded-lg border border-sidebar-border bg-background/50 p-2.5 transition-colors hover:border-primary/40 hover:bg-background/80"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-foreground">
+                  <Sparkles className="h-3 w-3 text-primary" />
+                  {planUsage.planName} Plan
+                </span>
+                <span className="font-mono text-[10px] text-muted-foreground">
+                  {planUsage.isPaidActive ? "Active" : "Upgrade"}
+                </span>
+              </div>
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+                <div
+                  className={cn(
+                    "h-full rounded-full transition-all",
+                    planUsage.remainingMinutes <= 60 ? "bg-amber-400" : "bg-primary",
+                  )}
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.round(
+                        (planUsage.usedMinutes / Math.max(1, planUsage.limitMinutes)) * 100,
+                      ),
+                    )}%`,
+                  }}
+                />
+              </div>
+              <p className="mt-1 font-mono text-[10px] tabular-nums text-muted-foreground">
+                {(planUsage.usedMinutes / 60).toFixed(1)} /{" "}
+                {Math.round(planUsage.limitMinutes / 60)} hrs used
+              </p>
+            </Link>
           </div>
         )}
 

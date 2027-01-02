@@ -78,11 +78,13 @@ test("plan entitlements scale monotonically across Free, Creator, and Pro Studio
 
   assert.equal(PLAN_ENTITLEMENTS.free.maxVideos, 10)
   assert.equal(PLAN_ENTITLEMENTS.free.maxConcurrentChannels, 1)
-  assert.equal(PLAN_ENTITLEMENTS.creator.maxMultistreamDestinations, 5)
-  assert.equal(PLAN_ENTITLEMENTS.pro_studio.maxResolution, "2160p")
+  assert.equal(PLAN_ENTITLEMENTS.creator.maxMultistreamDestinations, 2)
+  assert.equal(PLAN_ENTITLEMENTS.pro_studio.maxConcurrentChannels, 3)
+  assert.equal(PLAN_ENTITLEMENTS.pro_studio.maxMultistreamDestinations, 5)
+  assert.equal(PLAN_ENTITLEMENTS.pro_studio.maxResolution, "1080p")
   assert.ok(PLAN_ENTITLEMENTS.pro_studio.monthlyAiCredits > PLAN_ENTITLEMENTS.creator.monthlyAiCredits)
   assert.equal(getPlanEntitlements("unknown_plan").id, "free")
-  assert.equal(formatStorageBytes(PLAN_ENTITLEMENTS.pro_studio.storageQuotaBytes), "1 TB")
+  assert.equal(formatStorageBytes(PLAN_ENTITLEMENTS.pro_studio.storageQuotaBytes), "500 GB")
 })
 
 test("evaluatePlanQuota enforces per-tier limits", () => {
@@ -93,14 +95,18 @@ test("evaluatePlanQuota enforces per-tier limits", () => {
   assert.equal(freeDestBlocked.ok, false)
   assert.equal(freeDestBlocked.code, "PLAN_DESTINATION_LIMIT")
 
-  const creatorDestOk = evaluatePlanQuota("creator", "multistreamDestinations", 4, 1)
+  const creatorDestOk = evaluatePlanQuota("creator", "multistreamDestinations", 1, 1)
   assert.equal(creatorDestOk.ok, true)
+
+  const creatorDestBlocked = evaluatePlanQuota("creator", "multistreamDestinations", 2, 1)
+  assert.equal(creatorDestBlocked.ok, false)
+  assert.equal(creatorDestBlocked.code, "PLAN_DESTINATION_LIMIT")
 
   const freeBitrateBlocked = evaluatePlanQuota("free", "bitrateKbps", 0, 6000)
   assert.equal(freeBitrateBlocked.ok, false)
   assert.equal(freeBitrateBlocked.code, "PLAN_BITRATE_LIMIT")
 
-  const proBitrateOk = evaluatePlanQuota("pro_studio", "bitrateKbps", 0, 10000)
+  const proBitrateOk = evaluatePlanQuota("pro_studio", "bitrateKbps", 0, 8000)
   assert.equal(proBitrateOk.ok, true)
 })
 

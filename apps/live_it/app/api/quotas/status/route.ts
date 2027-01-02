@@ -41,7 +41,14 @@ export async function GET() {
       store: createPrismaChannelQuotaStore(db),
     })
 
-    return NextResponse.json(status)
+    return NextResponse.json({
+      ...status,
+      planName: effectiveQuotas.planName,
+      isPaidActive: effectiveQuotas.isPaidActive,
+      maxConcurrentChannels: effectiveQuotas.maxConcurrentChannels,
+      maxMultistreamDestinations: effectiveQuotas.maxMultistreamDestinations,
+      maxVideos: effectiveQuotas.maxVideos,
+    })
   } catch (error) {
     console.error("Quota status route error:", error)
     return NextResponse.json(

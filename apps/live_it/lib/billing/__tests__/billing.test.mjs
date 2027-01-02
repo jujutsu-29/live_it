@@ -293,8 +293,8 @@ test("subscription lifecycle handles upgrade, past_due grace, downgrade, and can
 
   const creatorQuotas = await resolveEffectiveUserQuotas("user_life", store, t0)
   assert.equal(creatorQuotas.planId, "creator")
-  assert.equal(creatorQuotas.maxVideos, 100)
-  assert.equal(creatorQuotas.maxConcurrentChannels, 3)
+  assert.equal(creatorQuotas.maxVideos, 50)
+  assert.equal(creatorQuotas.maxConcurrentChannels, 1)
   assert.equal(creatorQuotas.removableBranding, true)
 
   // Upgrade Creator -> Pro Studio
@@ -318,8 +318,9 @@ test("subscription lifecycle handles upgrade, past_due grace, downgrade, and can
 
   const proQuotas = await resolveEffectiveUserQuotas("user_life", store, t0)
   assert.equal(proQuotas.planId, "pro_studio")
-  assert.equal(proQuotas.maxVideos, 500)
-  assert.equal(proQuotas.maxResolution, "2160p")
+  assert.equal(proQuotas.maxVideos, 200)
+  assert.equal(proQuotas.maxConcurrentChannels, 3)
+  assert.equal(proQuotas.maxResolution, "1080p")
 
   // Transition to past_due -> grace window preserves Pro Studio temporarily, then reverts to Free
   const pastDueBody = JSON.stringify({

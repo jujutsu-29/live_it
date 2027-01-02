@@ -45,6 +45,7 @@ import {
 } from "@/components/studio-stage"
 import { getOwnStreamSettings } from "@/lib/actions/user"
 import { generatePresignedUploadUrl, saveVideoMetadata } from "@/lib/actions/videos"
+import { isStaging } from "@/lib/features"
 import { cn } from "@/lib/utils"
 import { useToast } from "@/hooks/use-toast"
 import { Badge } from "@/components/ui/badge"
@@ -846,7 +847,11 @@ function StudioWorkspace() {
   return (
     <AppShell
       title="Browser Studio"
-      description="Live stage, scene switching, guest invites, and local WebM recording."
+      description={
+        isStaging
+          ? "Live stage, scene switching, guest invites, and browser recording."
+          : "Live stage, scene switching, and browser recording saved straight to your cloud Video Library."
+      }
       liveStatus={{
         isLive: isRecording,
         label: isRecording ? "Recording local take" : "Studio standby",
@@ -1212,7 +1217,8 @@ function StudioWorkspace() {
             </CardContent>
           </Card>
 
-          {/* Guest Invite & Roster Panel */}
+          {/* Guest Invite & Roster Panel (Staging only until live WebRTC is wired — #124) */}
+          {isStaging && (
           <Card className="border-border/80">
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between gap-2">
@@ -1393,6 +1399,7 @@ function StudioWorkspace() {
               )}
             </CardContent>
           </Card>
+          )}
 
           {/* Hardware Device & Capture Settings */}
           <Card className="border-border/80">

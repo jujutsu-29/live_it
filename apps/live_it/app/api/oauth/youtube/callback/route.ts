@@ -15,6 +15,13 @@ import {
 
 export const dynamic = "force-dynamic"
 
+class ChannelAlreadyLinkedError extends Error {
+  constructor() {
+    super("This YouTube channel is already connected to another PermaRelay account.")
+    this.name = "ChannelAlreadyLinkedError"
+  }
+}
+
 function redirectToProfile(origin: string, query: Record<string, string>) {
   const url = new URL("/profile", origin)
   for (const [key, value] of Object.entries(query)) {
@@ -90,6 +97,20 @@ export async function GET(request: NextRequest) {
     const userId = session.user.id
 
     await db.$transaction(async (tx) => {
+      const existingLink = await tx.account.findUnique({
+        where: {
+          provider_providerAccountId: {
+            provider: YOUTUBE_OAUTH_PROVIDER,
+            providerAccountId: channel.id,
+          },
+        },
+        select: { userId: true },
+      })
+
+      if (existingLink && existingLink.userId !== userId) {
+        throw new ChannelAlreadyLinkedError()
+      }
+
       await tx.account.deleteMany({
         where: {
           userId,
@@ -141,6 +162,9 @@ export async function GET(request: NextRequest) {
 
     return redirectToProfile(origin, { youtube: "connected" })
   } catch (error) {
+    if (error instanceof ChannelAlreadyLinkedError) {
+      return redirectToProfile(origin, { youtube_error: "channel_already_linked" })
+    }
     if (error instanceof YouTubeApiError) {
       console.error("[youtube-oauth/callback] YouTubeApiError", {
         code: error.code,

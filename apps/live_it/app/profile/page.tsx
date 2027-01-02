@@ -1,6 +1,7 @@
 "use client"
 
 import { Suspense, useEffect, useState } from "react"
+import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { useSession } from "next-auth/react"
 import {
@@ -56,6 +57,7 @@ function ProfileContent() {
     youtubeChannelId: "",
   })
   const [hasSavedKey, setHasSavedKey] = useState(false)
+  const [allowManualStreamKey, setAllowManualStreamKey] = useState(false)
 
   useEffect(() => {
     setBannerDismissed(false)
@@ -87,6 +89,7 @@ function ProfileContent() {
         const connected = Boolean(res?.youtubeConnected)
         const channelId = res?.youtubeChannelId || ""
         const hasKey = Boolean(res?.hasKey)
+        const allowManual = Boolean(res?.allowManualStreamKey)
 
         if (!cancelled) {
           setProfile((prev) => ({
@@ -97,8 +100,9 @@ function ProfileContent() {
             youtubeChannelId: channelId,
           }))
           setHasSavedKey(hasKey)
+          setAllowManualStreamKey(allowManual)
 
-          if (!connected && !hasKey) {
+          if (!connected && !hasKey && allowManual) {
             setManualOpen(true)
             setIsEditingManual(true)
           } else {
@@ -385,18 +389,22 @@ function ProfileContent() {
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
                       <div className="space-y-0.5">
                         <p className="font-medium text-red-300">
-                          {youtubeError === "no_channel"
-                            ? "No YouTube channel found"
-                            : youtubeError === "access_denied"
-                              ? "YouTube connection cancelled"
-                              : "Unable to connect YouTube channel"}
+                          {youtubeError === "channel_already_linked"
+                            ? "YouTube channel already linked to another account"
+                            : youtubeError === "no_channel"
+                              ? "No YouTube channel found"
+                              : youtubeError === "access_denied"
+                                ? "YouTube connection cancelled"
+                                : "Unable to connect YouTube channel"}
                         </p>
                         <p className="text-muted-foreground leading-relaxed">
-                          {youtubeError === "no_channel"
-                            ? "The Google account you selected does not have an active YouTube channel. Create a channel on YouTube or connect with a different Google account."
-                            : youtubeError === "access_denied"
-                              ? "You cancelled the Google permission prompt. You can connect your channel anytime or enter a stream key manually below."
-                              : "Something went wrong while verifying your YouTube channel or fetching your stream key. Please try again, or paste your stream key manually below."}
+                          {youtubeError === "channel_already_linked"
+                            ? "This YouTube channel is already connected to another PermaRelay workspace. Disconnect it from that account first before linking it here."
+                            : youtubeError === "no_channel"
+                              ? "The Google account you selected does not have an active YouTube channel. Create a channel on YouTube or connect with a different Google account."
+                              : youtubeError === "access_denied"
+                                ? "You cancelled the Google permission prompt. You can connect your channel anytime above."
+                                : "Something went wrong while verifying your YouTube channel or fetching your stream key. Please try again."}
                         </p>
                       </div>
                     </div>
@@ -495,8 +503,22 @@ function ProfileContent() {
                 {/* Collapsible Manual Stream Key (Advanced) */}
                 {!isLoadingKey && profile.youtubeConnected ? (
                   <p className="text-xs text-muted-foreground">
-                    Disconnect above if you ever need to enter a manual RTMP key.
+                    {allowManualStreamKey
+                      ? "Disconnect above if you ever need to enter a manual RTMP key."
+                      : "Your YouTube channel is synced via OAuth and ready for live streaming."}
                   </p>
+                ) : !isLoadingKey && !allowManualStreamKey ? (
+                  <div className="rounded-lg border border-border bg-background/40 px-4 py-3 text-xs text-muted-foreground">
+                    On the Free plan, connect your YouTube channel with 1-click OAuth above so
+                    your channel syncs securely. Manual RTMP stream keys are available on{" "}
+                    <Link
+                      href="/billing"
+                      className="text-foreground underline underline-offset-4 hover:text-primary"
+                    >
+                      Creator and Pro Studio plans
+                    </Link>
+                    .
+                  </div>
                 ) : !isLoadingKey ? (
                   <div className="rounded-lg border border-border bg-background/40">
                   <button

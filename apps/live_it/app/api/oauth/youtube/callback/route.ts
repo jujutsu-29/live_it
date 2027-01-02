@@ -2,6 +2,7 @@ import crypto from "crypto"
 import { NextResponse, type NextRequest } from "next/server"
 import { db } from "@liveit/db"
 import { auth } from "@/lib/auth"
+import { assertDestinationQuota } from "@/lib/quotas"
 import { encrypt } from "@/lib/stream-key"
 import {
   YOUTUBE_OAUTH_PROVIDER,
@@ -165,8 +166,15 @@ export async function GET(request: NextRequest) {
       const existingYoutubeDest = await tx.streamDestination.findFirst({
         where: { userId, platform: "youtube" },
         orderBy: { createdAt: "asc" },
-        select: { id: true },
+        select: { id: true, isEnabled: true },
       })
+
+      const willAddEnabled = !existingYoutubeDest || !existingYoutubeDest.isEnabled
+      let shouldEnable = true
+      if (willAddEnabled) {
+        const destQuota = await assertDestinationQuota(userId, 1)
+        if (!destQuota.ok) shouldEnable = false
+      }
 
       if (existingYoutubeDest) {
         await tx.streamDestination.update({
@@ -175,7 +183,7 @@ export async function GET(request: NextRequest) {
             label: youtubeLabel,
             rtmpUrl: "rtmps://a.rtmps.youtube.com:443/live2",
             encryptedStreamKey,
-            isEnabled: true,
+            isEnabled: existingYoutubeDest.isEnabled || shouldEnable,
             lastConnectedAt: new Date(),
           },
         })
@@ -187,7 +195,7 @@ export async function GET(request: NextRequest) {
             label: youtubeLabel,
             rtmpUrl: "rtmps://a.rtmps.youtube.com:443/live2",
             encryptedStreamKey,
-            isEnabled: true,
+            isEnabled: shouldEnable,
             lastConnectedAt: new Date(),
           },
         })

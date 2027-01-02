@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@liveit/db";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
+import { createPrismaBillingStore, resolveEffectiveUserQuotas } from "@/lib/billing/subscriptions";
 import { KICK_OAUTH_PROVIDER } from "@/lib/kick";
 import { assertDestinationQuota } from "@/lib/quotas";
 import { encrypt } from "@/lib/stream-key";
@@ -81,7 +82,7 @@ export async function GET() {
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   try {
-    const [rows, oauthAccounts, userRecord] = await Promise.all([
+    const [rows, oauthAccounts, userRecord, effectiveQuotas] = await Promise.all([
       db.streamDestination.findMany({
         where: { userId },
         orderBy: { createdAt: "desc" },
@@ -99,6 +100,7 @@ export async function GET() {
         where: { id: userId },
         select: { streamKey: true, youtubeUserName: true },
       }),
+      resolveEffectiveUserQuotas(userId, createPrismaBillingStore(db)),
     ]);
 
     const connectedProviders = new Set(oauthAccounts.map((a) => a.provider));
@@ -107,6 +109,8 @@ export async function GET() {
 
     let allRows = rows;
     if (youtubeConnected && userRecord?.streamKey && !hasYoutubeDest) {
+      const currentEnabled = rows.filter((r) => r.isEnabled).length;
+      const shouldEnable = currentEnabled < effectiveQuotas.maxMultistreamDestinations;
       const created = await db.streamDestination.create({
         data: {
           userId,
@@ -116,7 +120,7 @@ export async function GET() {
             : "YouTube Channel",
           rtmpUrl: "rtmps://a.rtmps.youtube.com:443/live2",
           encryptedStreamKey: userRecord.streamKey,
-          isEnabled: true,
+          isEnabled: shouldEnable,
           lastConnectedAt: new Date(),
         },
       });
@@ -128,6 +132,10 @@ export async function GET() {
     return NextResponse.json({
       destinations,
       activeCount,
+      planLimit: {
+        planName: effectiveQuotas.planName,
+        maxActiveDestinations: effectiveQuotas.maxMultistreamDestinations,
+      },
       connectedOAuth: {
         youtube: youtubeConnected,
         twitch: connectedProviders.has(TWITCH_OAUTH_PROVIDER),

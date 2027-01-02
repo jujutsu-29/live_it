@@ -3,6 +3,7 @@ import express from "express";
 import { timingSafeEqual } from "node:crypto";
 import { S3Client, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { addStreamJob, stopStreamJob, hasStreamJob } from "./queue.js";
+import type { StreamTarget } from "./stream.js";
 
 import { pollEvents } from "./events.js";
 import { pollSchedule, pollPlans } from "./scheduler.js";
@@ -52,9 +53,42 @@ app.post("/start-stream",async(req,res)=>{
     const streamKey=req.body?.streamKey;
     const rawOverlay=req.body?.overlayConfig;
     const overlayConfig=rawOverlay && typeof rawOverlay==="object" && rawOverlay.enabled===true ? rawOverlay : undefined;
+    let destinations: StreamTarget[] | undefined;
+    if (req.body?.destinations !== undefined) {
+      if (!Array.isArray(req.body.destinations)) {
+        res.status(400).json({error:"Invalid destinations"});return;
+      }
+      const parsed: StreamTarget[] = [];
+      for (const item of req.body.destinations) {
+        if (
+          !item ||
+          typeof item !== "object" ||
+          typeof item.rtmpUrl !== "string" ||
+          typeof item.streamKey !== "string"
+        ) {
+          res.status(400).json({error:"Invalid destination"});return;
+        }
+        const rtmpUrl = item.rtmpUrl.trim();
+        const targetKey = item.streamKey.trim();
+        if (
+          !rtmpUrl ||
+          (!rtmpUrl.startsWith("rtmp://") && !rtmpUrl.startsWith("rtmps://")) ||
+          !targetKey
+        ) {
+          res.status(400).json({error:"Invalid destination"});return;
+        }
+        parsed.push({
+          platform: typeof item.platform === "string" && item.platform.trim() ? item.platform.trim() : "custom",
+          ...(typeof item.label === "string" && item.label.trim() ? { label: item.label.trim() } : {}),
+          rtmpUrl,
+          streamKey: targetKey,
+        });
+      }
+      if (parsed.length > 0) destinations = parsed;
+    }
     if(!video || !video.s3Key || !ownedObject(video.s3Key,video.userId)){res.status(404).json({error:"Video not found"});return}
     if(typeof streamKey!=="string"||!/^[A-Za-z0-9_-]{10,200}$/.test(streamKey)){res.status(400).json({error:"Invalid stream key"});return}
-    if (!addStreamJob({id:video.id,userId:video.userId,s3Key:video.s3Key,streamKey,title:video.title,overlayConfig})) {
+    if (!addStreamJob({id:video.id,userId:video.userId,s3Key:video.s3Key,streamKey,title:video.title,overlayConfig,destinations})) {
       res.status(409).json({error:"Stream is already active or queued"});return;
     }
     res.status(202).json({status:"processing_started"});

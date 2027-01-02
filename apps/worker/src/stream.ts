@@ -4,10 +4,22 @@ import {
   type WorkerOverlayConfig,
 } from "./overlays/ffmpeg-filters.js";
 
+export interface StreamTarget {
+  platform: string;
+  label?: string;
+  rtmpUrl: string;
+  streamKey: string;
+}
+
 export interface StartStreamingOptions {
   overlayConfig?: WorkerOverlayConfig;
   watermarkPath?: string;
   currentTrackTitle?: string;
+  destinations?: StreamTarget[];
+}
+
+function buildRtmpTargetUrl(target: StreamTarget): string {
+  return `${target.rtmpUrl.replace(/\/+$/, "")}/${target.streamKey}`;
 }
 
 const DEFAULT_VIDEO_ENCODING_ARGS = [
@@ -77,6 +89,17 @@ export function buildStreamFfmpegArgs(
     args.push(...DEFAULT_VIDEO_ENCODING_ARGS);
   }
 
+  const targets: StreamTarget[] =
+    options?.destinations && options.destinations.length > 0
+      ? options.destinations
+      : [
+          {
+            platform: "youtube",
+            rtmpUrl: "rtmps://a.rtmps.youtube.com:443/live2",
+            streamKey,
+          },
+        ];
+
   args.push(
     "-c:a",
     "aac",
@@ -86,12 +109,28 @@ export function buildStreamFfmpegArgs(
     "44100",
     "-ac",
     "2",
-    "-flvflags",
-    "no_duration_filesize",
-    "-f",
-    "flv",
-    `rtmps://a.rtmps.youtube.com:443/live2/${streamKey}`,
   );
+
+  if (targets.length === 1) {
+    args.push(
+      "-flvflags",
+      "no_duration_filesize",
+      "-f",
+      "flv",
+      buildRtmpTargetUrl(targets[0]!),
+    );
+  } else {
+    if (!filters?.enabled) {
+      args.push("-map", "0:v", "-map", "0:a?");
+    }
+    const teeSpec = targets
+      .map(
+        (t) =>
+          `[f=flv:flvflags=no_duration_filesize:onfail=ignore]${buildRtmpTargetUrl(t)}`,
+      )
+      .join("|");
+    args.push("-flags", "+global_header", "-f", "tee", teeSpec);
+  }
 
   return args;
 }

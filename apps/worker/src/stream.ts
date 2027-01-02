@@ -19,7 +19,19 @@ export interface StartStreamingOptions {
 }
 
 function buildRtmpTargetUrl(target: StreamTarget): string {
-  return `${target.rtmpUrl.replace(/\/+$/, "")}/${target.streamKey}`;
+  let base = target.rtmpUrl.replace(/\/+$/, "");
+  if (target.platform === "kick") {
+    try {
+      const parsed = new URL(base);
+      const cleanPath = parsed.pathname.replace(/\/+$/, "");
+      if (cleanPath === "" || cleanPath === "/") {
+        base = `${parsed.protocol}//${parsed.host}/app`;
+      }
+    } catch {
+      // Keep original base if URL parsing fails
+    }
+  }
+  return `${base}/${target.streamKey}`;
 }
 
 const DEFAULT_VIDEO_ENCODING_ARGS = [

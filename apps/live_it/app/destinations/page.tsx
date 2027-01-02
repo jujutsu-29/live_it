@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Trash2,
   Tv,
+  Unlink,
   Youtube,
   Zap,
 } from "lucide-react"
@@ -160,6 +161,9 @@ export default function DestinationsPage() {
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Destination | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [disconnectingProvider, setDisconnectingProvider] = useState<
+    "youtube" | "twitch" | "kick" | null
+  >(null)
 
   // Form state (manual RTMP is for platforms without 1-click OAuth)
   const [platform, setPlatform] = useState<DestinationPlatform>("facebook")
@@ -274,6 +278,32 @@ export default function DestinationsPage() {
     setPlatform(next)
     const meta = PLATFORM_MAP.get(next)
     setRtmpUrl(meta?.defaultRtmpUrl ?? "")
+  }
+
+  async function handleDisconnectOAuth(provider: "youtube" | "twitch" | "kick") {
+    const labelMap = { youtube: "YouTube", twitch: "Twitch", kick: "Kick" } as const
+    setDisconnectingProvider(provider)
+    try {
+      const res = await fetch(`/api/oauth/${provider}/disconnect`, {
+        method: "POST",
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error ?? `Failed to disconnect ${labelMap[provider]}`)
+      setConnectedOAuth((prev) => ({ ...prev, [provider]: false }))
+      toast({
+        title: `${labelMap[provider]} disconnected`,
+        description: `Your ${labelMap[provider]} account connection has been removed.`,
+      })
+      await loadDestinations()
+    } catch (err) {
+      toast({
+        title: `Could not disconnect ${labelMap[provider]}`,
+        description: err instanceof Error ? err.message : undefined,
+        variant: "destructive",
+      })
+    } finally {
+      setDisconnectingProvider(null)
+    }
   }
 
   async function handleAddDestination(e: React.FormEvent) {
@@ -410,7 +440,7 @@ export default function DestinationsPage() {
                       {connectedOAuth.youtube && (
                         <Badge
                           variant="outline"
-                          className="border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-[11px]"
+                          className="border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-xs"
                         >
                           Connected
                         </Badge>
@@ -423,16 +453,34 @@ export default function DestinationsPage() {
                     </p>
                   </div>
                 </div>
-                <Button
-                  asChild
-                  variant={connectedOAuth.youtube ? "outline" : "default"}
-                  className="w-full gap-2"
-                >
-                  <a href="/api/oauth/youtube/connect">
-                    <Zap className="h-4 w-4" />
-                    {connectedOAuth.youtube ? "Reconnect YouTube" : "Connect YouTube"}
-                  </a>
-                </Button>
+                {connectedOAuth.youtube ? (
+                  <div className="flex items-center gap-2">
+                    <Button asChild variant="outline" size="sm" className="flex-1 gap-1.5 min-w-0">
+                      <a href="/api/oauth/youtube/connect">
+                        <Zap className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">Reconnect</span>
+                      </a>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={disconnectingProvider === "youtube"}
+                      onClick={() => void handleDisconnectOAuth("youtube")}
+                      className="shrink-0 gap-1.5 border-destructive/40 text-rose-300 hover:bg-destructive/15 hover:text-rose-200"
+                    >
+                      <Unlink className="h-3.5 w-3.5 shrink-0" />
+                      {disconnectingProvider === "youtube" ? "Disconnecting…" : "Disconnect"}
+                    </Button>
+                  </div>
+                ) : (
+                  <Button asChild className="w-full gap-2">
+                    <a href="/api/oauth/youtube/connect">
+                      <Zap className="h-4 w-4" />
+                      Connect YouTube
+                    </a>
+                  </Button>
+                )}
               </CardContent>
             </Card>
 
@@ -448,7 +496,7 @@ export default function DestinationsPage() {
                       {connectedOAuth.twitch && (
                         <Badge
                           variant="outline"
-                          className="border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-[11px]"
+                          className="border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-xs"
                         >
                           Connected
                         </Badge>
@@ -461,15 +509,42 @@ export default function DestinationsPage() {
                     </p>
                   </div>
                 </div>
-                <Button
-                  asChild
-                  className="w-full gap-2 bg-purple-600 text-white hover:bg-purple-500"
-                >
-                  <a href="/api/oauth/twitch/connect">
-                    <Zap className="h-4 w-4" />
-                    {connectedOAuth.twitch ? "Reconnect Twitch" : "Connect Twitch"}
-                  </a>
-                </Button>
+                {connectedOAuth.twitch ? (
+                  <div className="flex items-center gap-2">
+                    <Button
+                      asChild
+                      variant="outline"
+                      size="sm"
+                      className="flex-1 gap-1.5 min-w-0 border-purple-500/40 hover:bg-purple-500/15"
+                    >
+                      <a href="/api/oauth/twitch/connect">
+                        <Zap className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">Reconnect</span>
+                      </a>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={disconnectingProvider === "twitch"}
+                      onClick={() => void handleDisconnectOAuth("twitch")}
+                      className="shrink-0 gap-1.5 border-destructive/40 text-rose-300 hover:bg-destructive/15 hover:text-rose-200"
+                    >
+                      <Unlink className="h-3.5 w-3.5 shrink-0" />
+                      {disconnectingProvider === "twitch" ? "Disconnecting…" : "Disconnect"}
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    asChild
+                    className="w-full gap-2 bg-purple-600 text-white hover:bg-purple-500"
+                  >
+                    <a href="/api/oauth/twitch/connect">
+                      <Zap className="h-4 w-4" />
+                      Connect Twitch
+                    </a>
+                  </Button>
+                )}
               </CardContent>
             </Card>
 
@@ -485,7 +560,7 @@ export default function DestinationsPage() {
                       {connectedOAuth.kick && (
                         <Badge
                           variant="outline"
-                          className="border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-[11px]"
+                          className="border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-xs"
                         >
                           Connected
                         </Badge>
@@ -498,15 +573,42 @@ export default function DestinationsPage() {
                     </p>
                   </div>
                 </div>
-                <Button
-                  asChild
-                  className="w-full gap-2 bg-emerald-600 text-white hover:bg-emerald-500"
-                >
-                  <a href="/api/oauth/kick/connect">
-                    <Zap className="h-4 w-4" />
-                    {connectedOAuth.kick ? "Reconnect Kick" : "Connect Kick"}
-                  </a>
-                </Button>
+                {connectedOAuth.kick ? (
+                  <div className="flex items-center gap-2">
+                    <Button
+                      asChild
+                      variant="outline"
+                      size="sm"
+                      className="flex-1 gap-1.5 min-w-0 border-emerald-500/40 hover:bg-emerald-500/15"
+                    >
+                      <a href="/api/oauth/kick/connect">
+                        <Zap className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">Reconnect</span>
+                      </a>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={disconnectingProvider === "kick"}
+                      onClick={() => void handleDisconnectOAuth("kick")}
+                      className="shrink-0 gap-1.5 border-destructive/40 text-rose-300 hover:bg-destructive/15 hover:text-rose-200"
+                    >
+                      <Unlink className="h-3.5 w-3.5 shrink-0" />
+                      {disconnectingProvider === "kick" ? "Disconnecting…" : "Disconnect"}
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    asChild
+                    className="w-full gap-2 bg-emerald-600 text-white hover:bg-emerald-500"
+                  >
+                    <a href="/api/oauth/kick/connect">
+                      <Zap className="h-4 w-4" />
+                      Connect Kick
+                    </a>
+                  </Button>
+                )}
               </CardContent>
             </Card>
           </div>

@@ -165,15 +165,7 @@ export default function LandingPage() {
           <div className="pointer-events-none absolute inset-0 studio-grid opacity-70" />
           <div className="relative mx-auto max-w-6xl px-4 pb-20 pt-16 sm:px-6 md:pt-24">
             <div className="mx-auto max-w-3xl text-center animate-slide-up">
-              <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-border bg-card/80 px-3 py-1 font-mono text-[11px] font-medium text-muted-foreground backdrop-blur-sm">
-                <span
-                  aria-hidden="true"
-                  className="h-1.5 w-1.5 rounded-full bg-primary animate-live-pulse"
-                />
-                <span>PermaRelay · Always-On Cloud Broadcast Studio</span>
-              </div>
-
-              <h1 className="text-4xl font-semibold tracking-tight text-foreground sm:text-5xl md:text-6xl leading-[1.08]">
+              <h1 className="text-4xl font-semibold tracking-tight text-foreground sm:text-5xl md:text-6xl leading-[1.08] text-balance">
                 Your 24/7 Cloud Broadcast Studio.
                 <span className="block text-rose-400 mt-1">
                   Record, brand, schedule, and stay live — automatically.
@@ -370,12 +362,9 @@ export default function LandingPage() {
         >
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="max-w-xl">
-              <p className="font-mono text-xs font-medium uppercase tracking-widest text-rose-400">
-                Studio Workflow
-              </p>
               <h2
                 id="how-it-works-heading"
-                className="mt-2 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl"
+                className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl text-balance"
               >
                 From recording or upload to an always-on channel in three steps
               </h2>
@@ -389,16 +378,13 @@ export default function LandingPage() {
                     key={step.number}
                     className="rounded-2xl border border-border bg-card p-6 transition-colors hover:border-primary/30"
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-secondary text-foreground">
-                        <Icon aria-hidden="true" className="h-4 w-4" />
-                      </div>
-                      <span className="font-mono text-xs font-medium text-muted-foreground">
-                        {step.number}
-                      </span>
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-secondary text-foreground">
+                      <Icon aria-hidden="true" className="h-4 w-4" />
                     </div>
-                    <h3 className="mt-5 text-base font-semibold text-foreground">{step.title}</h3>
-                    <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+                    <h3 className="mt-5 text-base font-semibold text-foreground text-balance">
+                      {step.title}
+                    </h3>
+                    <p className="mt-2 text-sm text-muted-foreground leading-relaxed text-pretty">
                       {step.description}
                     </p>
                   </div>
@@ -417,22 +403,19 @@ export default function LandingPage() {
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div className="max-w-2xl">
-                <p className="font-mono text-xs font-medium uppercase tracking-widest text-rose-400">
-                  What PermaRelay Offers
-                </p>
                 <h2
                   id="features-heading"
-                  className="mt-2 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl"
+                  className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl text-balance"
                 >
                   Everything live in Production for always-on cloud streaming
                 </h2>
-                <p className="mt-3 text-sm text-muted-foreground sm:text-base leading-relaxed">
+                <p className="mt-3 text-sm text-muted-foreground sm:text-base leading-relaxed text-pretty">
                   Built for creators who want continuous 24/7 channels, browser recording,
                   on-stream branding, hands-free scheduling, and reliable broadcast monitoring
                   without keeping a laptop on.
                 </p>
               </div>
-              <div className="inline-flex w-fit shrink-0 items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-medium text-emerald-300">
+              <div className="inline-flex w-fit shrink-0 items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-xs font-medium text-emerald-300">
                 <span
                   aria-hidden="true"
                   className="h-1.5 w-1.5 rounded-full bg-emerald-400"
@@ -453,14 +436,14 @@ export default function LandingPage() {
                       <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary transition-colors group-hover:border-primary/40 group-hover:bg-primary/15">
                         <Icon aria-hidden="true" className="h-4 w-4" />
                       </div>
-                      <span className="rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                      <span className="rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-xs font-medium text-muted-foreground">
                         {feature.badge}
                       </span>
                     </div>
-                    <h3 className="mt-5 text-base font-semibold text-foreground">
+                    <h3 className="mt-5 text-base font-semibold text-foreground text-balance">
                       {feature.title}
                     </h3>
-                    <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+                    <p className="mt-2 text-sm text-muted-foreground leading-relaxed text-pretty">
                       {feature.description}
                     </p>
                   </article>

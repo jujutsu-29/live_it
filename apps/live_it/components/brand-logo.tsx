@@ -17,10 +17,10 @@ export function BrandLogo({ compact = false, className, showBadge = false }: Bra
       {!compact && (
         <span className="inline-flex items-center gap-2">
           <span className="text-[15px] font-semibold tracking-tight text-foreground">
-            Perma<span className="text-primary">Relay</span>
+            Perma<span className="text-rose-400">Relay</span>
           </span>
           {showBadge && (
-            <span className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+            <span className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Beta
             </span>
           )}

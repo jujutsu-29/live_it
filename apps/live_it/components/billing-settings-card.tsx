@@ -116,7 +116,9 @@ export function BillingSettingsCard() {
         return
       }
       setSummary(data)
-      setProvider(data.subscription.provider ?? data.defaultProvider)
+      const stripeReady = Boolean(data.providers?.stripe?.configured)
+      const preferred = data.subscription.provider ?? data.defaultProvider
+      setProvider(preferred === "stripe" && !stripeReady ? "razorpay" : preferred)
     } catch {
       setMessage({
         kind: "error",
@@ -342,34 +344,36 @@ export function BillingSettingsCard() {
             ) : null}
           </div>
 
-          <div
-            className="inline-flex rounded-lg border border-zinc-800 bg-zinc-900 p-1"
-            role="group"
-            aria-label="Payment provider and currency"
-          >
-            <button
-              type="button"
-              onClick={() => setProvider("razorpay")}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                provider === "razorpay"
-                  ? "bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40"
-                  : "text-zinc-400 hover:text-zinc-100"
-              }`}
+          {summary.providers.stripe.configured ? (
+            <div
+              className="inline-flex rounded-lg border border-zinc-800 bg-zinc-900 p-1"
+              role="group"
+              aria-label="Payment provider and currency"
             >
-              Razorpay &middot; INR
-            </button>
-            <button
-              type="button"
-              onClick={() => setProvider("stripe")}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                provider === "stripe"
-                  ? "bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-500/40"
-                  : "text-zinc-400 hover:text-zinc-100"
-              }`}
-            >
-              Stripe &middot; USD
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => setProvider("razorpay")}
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                  provider === "razorpay"
+                    ? "bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40"
+                    : "text-zinc-400 hover:text-zinc-100"
+                }`}
+              >
+                INR (₹)
+              </button>
+              <button
+                type="button"
+                onClick={() => setProvider("stripe")}
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                  provider === "stripe"
+                    ? "bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-500/40"
+                    : "text-zinc-400 hover:text-zinc-100"
+                }`}
+              >
+                USD ($)
+              </button>
+            </div>
+          ) : null}
         </CardHeader>
 
         <CardContent className="space-y-6">

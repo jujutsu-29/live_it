@@ -240,9 +240,11 @@ export function buildWorkerOverlayFilters(
   const topTickerOffset = hasTicker && config.ticker.position === "top" ? TICKER_HEIGHT : 0;
   const bottomTickerOffset = hasTicker && config.ticker.position === "bottom" ? TICKER_HEIGHT : 0;
 
-  const chains: string[] = [];
+  const chains: string[] = [
+    `[0:v]scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vcanvas]`,
+  ];
   const inputArgs: string[] = [];
-  let currentLabel = "[0:v]";
+  let currentLabel = "[vcanvas]";
   let stepIndex = 0;
 
   const nextLabel = (prefix: string): string => {

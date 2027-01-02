@@ -104,6 +104,13 @@ test("buildStreamFfmpegArgs overlay path preserves filter args and ensures GOP +
   // Watermark input + filter graph present
   assert.ok(hasPair(args, "-i", "/tmp/logo.png"));
   assert.ok(args.includes("-filter_complex"));
+  const filterComplex = getFlagValue(args, "-filter_complex");
+  assert.ok(
+    filterComplex?.startsWith(
+      "[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vcanvas];",
+    ),
+  );
+  assert.ok(filterComplex?.includes("[vcanvas][wm]overlay="));
   assert.ok(hasPair(args, "-map", "[vout]"));
 
   // No stream copy fallbacks

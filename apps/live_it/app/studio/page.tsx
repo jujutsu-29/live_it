@@ -23,6 +23,7 @@ import {
   MonitorOff,
   PictureInPicture2,
   Plus,
+  Radio,
   RefreshCw,
   Settings2,
   Square,
@@ -33,7 +34,6 @@ import {
   Users,
   Video,
   VideoOff,
-  Youtube,
 } from "lucide-react"
 import { AppShell } from "@/components/app-shell"
 import { AuthGuard } from "@/components/auth-guard"
@@ -43,7 +43,6 @@ import {
   type StudioGuest,
   type StudioScene,
 } from "@/components/studio-stage"
-import { getOwnStreamSettings } from "@/lib/actions/user"
 import { generatePresignedUploadUrl, saveVideoMetadata } from "@/lib/actions/videos"
 import { isStaging } from "@/lib/features"
 import { cn } from "@/lib/utils"
@@ -77,12 +76,29 @@ interface RecordedTake {
   savedVideoId?: string
 }
 
+interface StudioDestinationItem {
+  id: string
+  platform: string
+  label: string
+  isEnabled: boolean
+  hasKey: boolean
+}
+
 interface DestinationReadiness {
   loading: boolean
-  hasKey: boolean
-  youtubeConnected: boolean
-  youtubeUserName: string | null
-  youtubeChannelId: string | null
+  destinations: StudioDestinationItem[]
+  activeCount: number
+  maxActiveDestinations: number | null
+  planName: string | null
+}
+
+const PLATFORM_LABELS: Record<string, string> = {
+  youtube: "YouTube",
+  twitch: "Twitch",
+  kick: "Kick",
+  facebook: "Facebook",
+  linkedin: "LinkedIn",
+  custom_rtmp: "Custom RTMP",
 }
 
 type VideoResolution = "720p" | "1080p"
@@ -205,13 +221,13 @@ function StudioWorkspace() {
   const [newGuestName, setNewGuestName] = useState("")
   const [newGuestRole, setNewGuestRole] = useState<"guest" | "co-host">("guest")
 
-  // Destination readiness state
+  // Destination readiness state (all connected multi-platform destinations)
   const [destination, setDestination] = useState<DestinationReadiness>({
     loading: true,
-    hasKey: false,
-    youtubeConnected: false,
-    youtubeUserName: null,
-    youtubeChannelId: null,
+    destinations: [],
+    activeCount: 0,
+    maxActiveDestinations: null,
+    planName: null,
   })
 
   // Refs for cleanup
@@ -242,31 +258,54 @@ function StudioWorkspace() {
     return `${origin}/studio?room=${encodeURIComponent(roomId)}&role=guest`
   }, [origin, roomId])
 
-  // Check real destination readiness from server action
+  // Check real multi-platform destination readiness from /api/destinations
   const loadDestinationReadiness = useCallback(async () => {
     setDestination((prev) => ({ ...prev, loading: true }))
     try {
-      const settings = await getOwnStreamSettings()
+      const res = await fetch("/api/destinations", { cache: "no-store" })
+      if (!res.ok) throw new Error("Failed to load destinations")
+      const data = (await res.json()) as {
+        destinations?: StudioDestinationItem[]
+        activeCount?: number
+        planLimit?: { planName?: string; maxActiveDestinations?: number }
+      }
+      const list = Array.isArray(data.destinations) ? data.destinations : []
       setDestination({
         loading: false,
-        hasKey: settings.hasKey,
-        youtubeConnected: settings.youtubeConnected,
-        youtubeUserName: settings.youtubeUserName,
-        youtubeChannelId: settings.youtubeChannelId,
+        destinations: list,
+        activeCount: typeof data.activeCount === "number"
+          ? data.activeCount
+          : list.filter((d) => d.isEnabled).length,
+        maxActiveDestinations: data.planLimit?.maxActiveDestinations ?? null,
+        planName: data.planLimit?.planName ?? null,
       })
     } catch {
       setDestination({
         loading: false,
-        hasKey: false,
-        youtubeConnected: false,
-        youtubeUserName: null,
-        youtubeChannelId: null,
+        destinations: [],
+        activeCount: 0,
+        maxActiveDestinations: null,
+        planName: null,
       })
     }
   }, [])
 
   useEffect(() => {
     void loadDestinationReadiness()
+    const handleFocus = () => {
+      void loadDestinationReadiness()
+    }
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void loadDestinationReadiness()
+      }
+    }
+    window.addEventListener("focus", handleFocus)
+    document.addEventListener("visibilitychange", handleVisibility)
+    return () => {
+      window.removeEventListener("focus", handleFocus)
+      document.removeEventListener("visibilitychange", handleVisibility)
+    }
   }, [loadDestinationReadiness])
 
   // Enumerate real hardware devices
@@ -842,7 +881,11 @@ function StudioWorkspace() {
     [guests],
   )
 
-  const destinationReady = destination.youtubeConnected || destination.hasKey
+  const activeDestinations = useMemo(
+    () => destination.destinations.filter((d) => d.isEnabled && d.hasKey),
+    [destination.destinations],
+  )
+  const destinationReady = activeDestinations.length > 0
 
   return (
     <AppShell
@@ -859,7 +902,7 @@ function StudioWorkspace() {
       headerActions={
         destination.loading ? (
           <Badge variant="outline" className="hidden sm:inline-flex text-muted-foreground">
-            Checking destination…
+            Checking destinations…
           </Badge>
         ) : destinationReady ? (
           <Badge
@@ -867,13 +910,14 @@ function StudioWorkspace() {
             className="hidden sm:inline-flex border-emerald-500/30 bg-emerald-500/10 text-emerald-500 dark:text-emerald-400"
           >
             <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
-            Destination Ready
+            {activeDestinations.length}{" "}
+            {activeDestinations.length === 1 ? "Destination Ready" : "Destinations Ready"}
           </Badge>
         ) : (
           <Button asChild size="sm" variant="outline" className="hidden sm:inline-flex h-8">
-            <Link href="/profile">
+            <Link href="/destinations">
               <AlertCircle className="mr-1.5 h-3.5 w-3.5 text-amber-500" />
-              Configure Destination
+              Configure Destinations
             </Link>
           </Button>
         )
@@ -1128,7 +1172,7 @@ function StudioWorkspace() {
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2 text-base">
-                  <Youtube className="h-4 w-4 text-red-500" />
+                  <Radio className="h-4 w-4 text-primary" />
                   Destination Readiness
                 </CardTitle>
                 <Button
@@ -1143,7 +1187,7 @@ function StudioWorkspace() {
                 </Button>
               </div>
               <CardDescription>
-                Live destination status across your connected channels.
+                Live status across your connected broadcast destinations.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -1154,59 +1198,65 @@ function StudioWorkspace() {
                 </div>
               ) : (
                 <>
-                  <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="text-muted-foreground">YouTube Live OAuth</span>
-                      {destination.youtubeConnected ? (
-                        <span className="inline-flex items-center gap-1 font-medium text-emerald-500">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Connected
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 font-medium text-amber-500">
-                          <AlertCircle className="h-3.5 w-3.5" />
-                          Not connected
-                        </span>
-                      )}
+                  {destination.destinations.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-border bg-muted/20 p-3 text-xs text-muted-foreground">
+                      No destinations connected yet. Connect YouTube, Twitch, Kick, Facebook, LinkedIn, or Custom RTMP to broadcast.
                     </div>
-                    <Separator />
-                    <div className="flex items-center justify-between">
-                      <span className="text-muted-foreground">RTMP Stream Key</span>
-                      {destination.hasKey ? (
-                        <span className="inline-flex items-center gap-1 font-medium text-emerald-500">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Configured
+                  ) : (
+                    <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="text-muted-foreground">Active Channels</span>
+                        <span className="font-mono font-medium text-foreground">
+                          {destination.activeCount}
+                          {destination.maxActiveDestinations !== null
+                            ? ` / ${destination.maxActiveDestinations}`
+                            : ""}
+                          {destination.planName ? ` · ${destination.planName}` : ""}
                         </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 font-medium text-amber-500">
-                          <AlertCircle className="h-3.5 w-3.5" />
-                          Missing
-                        </span>
-                      )}
-                    </div>
-                    {destination.youtubeUserName && (
-                      <>
-                        <Separator />
-                        <div className="flex items-center justify-between">
-                          <span className="text-muted-foreground">Channel Handle</span>
-                          <span className="font-mono font-medium text-foreground">
-                            {destination.youtubeUserName}
-                          </span>
+                      </div>
+                      {destination.destinations.map((dest) => (
+                        <div key={dest.id} className="space-y-2">
+                          <Separator />
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-foreground">
+                                {dest.label}
+                              </p>
+                              <p className="text-[11px] text-muted-foreground">
+                                {PLATFORM_LABELS[dest.platform] ?? dest.platform}
+                              </p>
+                            </div>
+                            {dest.isEnabled && dest.hasKey ? (
+                              <span className="inline-flex shrink-0 items-center gap-1 font-medium text-emerald-500">
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Active
+                              </span>
+                            ) : !dest.hasKey ? (
+                              <span className="inline-flex shrink-0 items-center gap-1 font-medium text-amber-500">
+                                <AlertCircle className="h-3.5 w-3.5" />
+                                Missing key
+                              </span>
+                            ) : (
+                              <span className="inline-flex shrink-0 items-center gap-1 font-medium text-muted-foreground">
+                                Paused
+                              </span>
+                            )}
+                          </div>
                         </div>
-                      </>
-                    )}
-                  </div>
+                      ))}
+                    </div>
+                  )}
 
                   {!destinationReady ? (
                     <Button asChild size="sm" className="w-full gap-1.5">
-                      <Link href="/profile">
-                        <span>Set Up YouTube / Stream Key</span>
+                      <Link href="/destinations">
+                        <span>Connect Destinations</span>
                         <ExternalLink className="h-3.5 w-3.5" />
                       </Link>
                     </Button>
                   ) : (
                     <Button asChild size="sm" variant="outline" className="w-full gap-1.5">
-                      <Link href="/profile">
+                      <Link href="/destinations">
                         <span>Manage Destinations</span>
                         <ExternalLink className="h-3.5 w-3.5" />
                       </Link>

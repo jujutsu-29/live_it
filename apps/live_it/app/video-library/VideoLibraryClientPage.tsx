@@ -22,6 +22,7 @@ import {
   Trash2,
   Upload,
   X,
+  Youtube,
 } from "lucide-react"
 import { AppShell } from "@/components/app-shell"
 import { AuthGuard } from "@/components/auth-guard"
@@ -501,7 +502,7 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
       const message =
         axios.isAxiosError(error) && typeof error.response?.data?.error === "string"
           ? error.response.data.error
-          : "Please verify your YouTube stream key and try again."
+          : "Please verify your broadcast destination or stream key and try again."
       toast({
         title: "Unable to start stream",
         description: message,
@@ -561,7 +562,7 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
     <AuthGuard>
       <AppShell
         title="Video Library"
-        description="Upload pre-recorded assets and broadcast 24/7 to YouTube."
+        description="Upload pre-recorded assets and broadcast 24/7 to YouTube, Twitch, Kick, and custom RTMP destinations."
         liveStatus={{ isLive: isAnyStreamLive, label: activeLiveVideo?.title }}
         headerActions={
           <Button size="sm" onClick={() => setUploadDialogOpen(true)} className="h-8 gap-1.5">
@@ -688,7 +689,7 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                 {isVideosLoading ? "—" : videos.length}
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                {counts.active} ready to broadcast
+                {Math.max(0, counts.all - counts.streaming)} ready to broadcast
               </p>
             </div>
 
@@ -866,43 +867,45 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                   }
                 >
                   <SelectTrigger
-                    aria-label="YouTube Privacy"
-                    size="sm"
-                    className="h-9 gap-1.5 rounded-lg border-border bg-card px-2.5 text-xs font-medium text-foreground shadow-none hover:bg-secondary/60 dark:bg-card dark:hover:bg-secondary/60"
+                    aria-label="YouTube Broadcast Privacy"
+                    className="h-9 w-auto gap-2 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground shadow-none hover:bg-secondary/60 focus:ring-1 focus:ring-primary/40"
                   >
-                    <Radio className="h-3.5 w-3.5 shrink-0 text-primary" />
-                    <SelectValue placeholder="Auto (YouTube Studio)" />
+                    <Youtube className="h-3.5 w-3.5 shrink-0 text-red-400" />
+                    <SelectValue placeholder="YouTube: Default" />
                   </SelectTrigger>
-                  <SelectContent className="border-border bg-zinc-950 text-zinc-100">
+                  <SelectContent
+                    align="end"
+                    className="min-w-[180px] rounded-lg border border-border bg-card p-1 text-foreground shadow-xl"
+                  >
                     <SelectItem
                       value="auto"
-                      className="text-xs focus:bg-zinc-800 focus:text-zinc-100"
+                      className="rounded-md px-2.5 py-2 text-xs focus:bg-secondary focus:text-foreground"
                     >
-                      Auto (YouTube Studio)
+                      YouTube: Default
                     </SelectItem>
                     <SelectItem
                       value="public"
-                      className="text-xs focus:bg-zinc-800 focus:text-zinc-100"
+                      className="rounded-md px-2.5 py-2 text-xs focus:bg-secondary focus:text-foreground"
                     >
-                      Public
+                      YouTube: Public
                     </SelectItem>
                     <SelectItem
                       value="unlisted"
-                      className="text-xs focus:bg-zinc-800 focus:text-zinc-100"
+                      className="rounded-md px-2.5 py-2 text-xs focus:bg-secondary focus:text-foreground"
                     >
-                      Unlisted
+                      YouTube: Unlisted
                     </SelectItem>
                     <SelectItem
                       value="private"
-                      className="text-xs focus:bg-zinc-800 focus:text-zinc-100"
+                      className="rounded-md px-2.5 py-2 text-xs focus:bg-secondary focus:text-foreground"
                     >
-                      Private
+                      YouTube: Private
                     </SelectItem>
                   </SelectContent>
                 </Select>
               )}
 
-              {/* Brand Kit Overlay Selector (staging) */}
+              {/* Brand Kit Overlay Selector */}
               {features.overlays && overlayPresets.length > 0 && (
                 <Select
                   value={selectedOverlayPresetId || "none"}
@@ -912,16 +915,18 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                 >
                   <SelectTrigger
                     aria-label="Brand Kit Overlay"
-                    size="sm"
-                    className="h-9 gap-1.5 rounded-lg border-border bg-card px-2.5 text-xs font-medium text-foreground shadow-none hover:bg-secondary/60 dark:bg-card dark:hover:bg-secondary/60"
+                    className="h-9 w-auto gap-2 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground shadow-none hover:bg-secondary/60 focus:ring-1 focus:ring-primary/40"
                   >
                     <Layers className="h-3.5 w-3.5 shrink-0 text-primary" />
                     <SelectValue placeholder="Overlay: None" />
                   </SelectTrigger>
-                  <SelectContent className="border-border bg-zinc-950 text-zinc-100">
+                  <SelectContent
+                    align="end"
+                    className="min-w-[180px] rounded-lg border border-border bg-card p-1 text-foreground shadow-xl"
+                  >
                     <SelectItem
                       value="none"
-                      className="text-xs focus:bg-zinc-800 focus:text-zinc-100"
+                      className="rounded-md px-2.5 py-2 text-xs focus:bg-secondary focus:text-foreground"
                     >
                       Overlay: None
                     </SelectItem>
@@ -1036,7 +1041,7 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
               <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted-foreground">
                 {hasFilters
                   ? "No videos match your current search query or status filter."
-                  : "Upload an MP4, WEBM, or MOV file to start broadcasting 24/7 to YouTube from the cloud."}
+                  : "Upload an MP4, WEBM, or MOV file to start broadcasting 24/7 to YouTube, Twitch, Kick, and more from the cloud."}
               </p>
               <div className="mt-6 flex items-center justify-center gap-3">
                 {hasFilters ? (
@@ -1175,7 +1180,7 @@ export default function VideoLibraryPage({ s3BucketName, s3Region }: VideoLibrar
                                   ? "Stop the active stream before starting another"
                                   : activeDestinations.length > 0
                                     ? `Start broadcast to ${activeDestinations.map((d) => d.label).join(", ")}`
-                                    : "Start 24/7 YouTube broadcast"
+                                    : "Start 24/7 multi-platform broadcast"
                             }
                             className="flex-1 h-8 text-xs font-medium"
                           >

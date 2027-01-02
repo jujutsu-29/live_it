@@ -36,6 +36,7 @@ import {
 import { cn } from "@/lib/utils"
 import { features, isStaging, type FeatureFlag } from "@/lib/features"
 import { BrandLogo } from "@/components/brand-logo"
+import { StreamAlertNotifier } from "@/components/stream-alert-notifier"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -660,6 +661,7 @@ export function AppShell({
           {children}
         </main>
       </div>
+      {user && <StreamAlertNotifier />}
     </div>
   )
 }

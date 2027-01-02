@@ -38,9 +38,7 @@ const DEFAULT_VIDEO_ENCODING_ARGS = [
   "-c:v",
   "libx264",
   "-preset",
-  "veryfast",
-  "-tune",
-  "zerolatency",
+  "superfast",
   "-pix_fmt",
   "yuv420p",
   "-r",
@@ -51,6 +49,8 @@ const DEFAULT_VIDEO_ENCODING_ARGS = [
   "60",
   "-sc_threshold",
   "0",
+  "-force_key_frames",
+  "expr:gte(t,n_forced*2)",
   "-b:v",
   "2500k",
   "-maxrate",
@@ -64,6 +64,7 @@ const REQUIRED_OVERLAY_VIDEO_FLAGS: ReadonlyArray<readonly [flag: string, value:
   ["-g", "60"],
   ["-keyint_min", "60"],
   ["-sc_threshold", "0"],
+  ["-force_key_frames", "expr:gte(t,n_forced*2)"],
 ];
 
 export function buildStreamFfmpegArgs(

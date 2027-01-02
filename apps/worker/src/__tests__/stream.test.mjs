@@ -33,13 +33,15 @@ test("buildStreamFfmpegArgs default path enforces YouTube-compliant H.264 and AA
 
   // Compliant low-CPU H.264 video settings
   assert.equal(getFlagValue(args, "-c:v"), "libx264");
-  assert.equal(getFlagValue(args, "-preset"), "veryfast");
-  assert.equal(getFlagValue(args, "-tune"), "zerolatency");
+  assert.equal(getFlagValue(args, "-preset"), "superfast");
+  assert.equal(hasPair(args, "-tune", "zerolatency"), false);
+  assert.equal(args.includes("-tune"), false);
   assert.equal(getFlagValue(args, "-pix_fmt"), "yuv420p");
   assert.equal(getFlagValue(args, "-r"), "30");
   assert.equal(getFlagValue(args, "-g"), "60");
   assert.equal(getFlagValue(args, "-keyint_min"), "60");
   assert.equal(getFlagValue(args, "-sc_threshold"), "0");
+  assert.equal(getFlagValue(args, "-force_key_frames"), "expr:gte(t,n_forced*2)");
   assert.equal(getFlagValue(args, "-b:v"), "2500k");
   assert.equal(getFlagValue(args, "-maxrate"), "3000k");
   assert.equal(getFlagValue(args, "-bufsize"), "6000k");
@@ -118,12 +120,16 @@ test("buildStreamFfmpegArgs overlay path preserves filter args and ensures GOP +
   assert.equal(hasPair(args, "-c:a", "copy"), false);
 
   // Required GOP / pixel format flags present once each
+  assert.equal(getFlagValue(args, "-preset"), "superfast");
+  assert.equal(hasPair(args, "-tune", "zerolatency"), false);
   assert.equal(getFlagValue(args, "-pix_fmt"), "yuv420p");
   assert.equal(getFlagValue(args, "-g"), "60");
   assert.equal(getFlagValue(args, "-keyint_min"), "60");
   assert.equal(getFlagValue(args, "-sc_threshold"), "0");
+  assert.equal(getFlagValue(args, "-force_key_frames"), "expr:gte(t,n_forced*2)");
   assert.equal(args.filter((t) => t === "-g").length, 1);
   assert.equal(args.filter((t) => t === "-pix_fmt").length, 1);
+  assert.equal(args.filter((t) => t === "-force_key_frames").length, 1);
 
   // Compliant AAC audio + flvflags
   assert.equal(getFlagValue(args, "-c:a"), "aac");
